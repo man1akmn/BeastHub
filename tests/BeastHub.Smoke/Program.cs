@@ -1,0 +1,201 @@
+using BeastHub.App;
+using BeastHub.Core;
+using BeastHub.Devices;
+using BeastHub.Infrastructure;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Windows.Automation;
+
+internal class Program
+{
+    static IEnumerable<T> Elements<T>(DependencyObject root) where T:DependencyObject
+    {
+        for(int i=0; i<VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child=VisualTreeHelper.GetChild(root,i);
+            if(child is T control) yield return control;
+            foreach(var descendant in Elements<T>(child)) yield return descendant;
+        }
+    }
+
+    [STAThread]
+    static void Main(string[] args)
+    {
+        var path = Path.GetFullPath(args.FirstOrDefault()??".tools/screens");
+        Directory.CreateDirectory(path);
+        var data=Directory.CreateTempSubdirectory("BeastHub-test-").FullName;
+        var app=new Application();
+        app.Resources.Source=new Uri("pack://application:,,,/BeastHub;component/Themes/Graphite.xaml");
+        using var demo=new MockMouseDevice();
+        var storage = new JsonSettingsStorage(data,true);
+        var foreground=new FakeForeground();
+        using var vm=new HubViewModel(demo,storage,foreground,new ProfileService(),new LocalDiagnostics(data));
+        using var player=new MacroPlaybackService(new TestInput());
+        var macrosStore=new MacroStorageService(data,true);
+        using var macros=new MacrosViewModel(vm,macrosStore,new MacroBindingService(),player,
+            new MacroRecorderService(TimeProvider.System),new MacroTriggerService(),foreground,new LocalDiagnostics(data));
+        var window=new MainWindow(vm,macros) { Left=-20000,Top=-20000,ShowInTaskbar=false,
+            WindowStartupLocation=WindowStartupLocation.Manual,ShowActivated=false };
+        window.Show();
+        var root=(FrameworkElement)window.Content;
+        int errors=0;
+        window.Dispatcher.InvokeAsync(async ()=>
+        {
+            try
+            {
+                while(vm.Busy) await Task.Delay(50);
+                void Click(string caption)
+                {
+                    root.UpdateLayout();
+                    var target=Elements<Button>(root).First(b=>b.Content as string==caption || AutomationProperties.GetName(b)==caption);
+                    if(!target.IsEnabled) throw new Exception($"Disabled {caption}");
+                    target.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    root.UpdateLayout();
+                }
+                void Check(bool test,string name)
+                {
+                    if(!test) throw new Exception(name);
+                    Console.WriteLine("OK "+name);
+                }
+                await MacroIntegration.Run(Check);
+                vm.Navigate(Section.Macros);
+                Click("+  Создать");
+                while(macros.Busy) await Task.Delay(20);
+                Check(macros.Editor.Source!=null,"Create macro");
+                Check(macros.StartRecording(),"Start explicit recording");
+                macros.Recorder.Capture(new(MacroActionType.KeyDown,65));
+                macros.Recorder.Capture(new(MacroActionType.KeyUp,65));
+                macros.FinishRecording(true);
+                macros.Editor.Add(new(MacroActionType.MouseDown,0));
+                macros.Editor.Add(new(MacroActionType.MouseUp,0));
+                macros.Editor.Equalize(100);
+                root.UpdateLayout();
+                Check(macros.Editor.Count==7 && macros.Editor.DurationMs==300,"Recorded sequence and fixed delays");
+                Click("Дублировать действие");
+                Check(macros.Editor.Count==8,"Duplicate action");
+                Click("Отменить");
+                Check(macros.Editor.Count==7 && macros.Editor.CanRedo,"Undo action");
+                Click("Повторить");
+                Check(macros.Editor.Count==8,"Redo action");
+                Click("Отменить");
+                Elements<TextBox>(root).Single(b=>b.Tag as string=="macroName").Text="Тест последовательности";
+                Click("Сохранить");
+                while(macros.Busy) await Task.Delay(20);
+                Check(macrosStore.Load().Macros.Single().Name=="Тест последовательности","Rename and save");
+                var savedId=macros.Editor.Source!.Id;
+                await macros.Bind(vm.State.ActiveId,3,savedId);
+                Check(macros.Bound(vm.State.ActiveId,3)?.Id==savedId && macros.Bound(vm.State.DefaultId,3)==null,"Isolated binding");
+                var reloadedProfile=new JsonSettingsStorage(data,true).Load().ActiveId;
+                var reloadedMacros=new MacroStorageService(data,true).Load();
+                Check(new MacroBindingService().Resolve(reloadedMacros,reloadedProfile,3)?.Id==savedId,"First-run binding persists on restart");
+                await macros.Create(true);
+                Check(macros.Library.Macros.Length==2,"Duplicate macro");
+                macros.Select(macros.Library.Macros[0]);
+                var export=Path.Combine(data,"example.json");
+                await macros.Export(export);
+                await macros.Import(export);
+                Check(macros.Library.Macros.Length==3 && !macros.Playing && macros.Library.Bindings.Length==1,"Import without activation");
+                await macros.Delete();
+                Check(macrosStore.Load().Macros.Length==2,"Delete macro");
+                foreach(var (width,height,language) in new[] { (1200,800,"ru"), (960,640,"ru"), (1200,800,"en") })
+                {
+                    window.Width=width; window.Height=height;
+                    vm.Commit(vm.State with {Language=language});
+                    foreach(var page in Enum.GetValues<Section>())
+                    {
+                        vm.Navigate(page);
+                        await Task.Delay(200);
+                        root.UpdateLayout();
+                        var bitmap = new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+                        bitmap.Render(root);
+                        var encoder=new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                        using var stream=File.Create(Path.Combine(path,$"{language}-{width}-{page}.png"));
+                        encoder.Save(stream);
+                        Console.WriteLine($"{page} {language} {root.ActualWidth} x {root.ActualHeight}");
+                    }
+                }
+                vm.Navigate(Section.Sensitivity);
+                root.UpdateLayout();
+                var input=Elements<TextBox>(root).Single();
+                input.Text="913";
+                Check(!Elements<Button>(root).Single(b=>b.Content as string=="Apply").IsEnabled, "Invalid DPI");
+                input.Text="950";
+                Check(vm.Draft.Dpi==950 && vm.Device.Settings?.Dpi==800, "Manual DPI isolation");
+                Elements<Slider>(root).Single().Value=1200;
+                Click("Apply");
+                while (vm.Busy) await Task.Delay(20);
+                await vm.Refresh();
+                Check(vm.Device.Settings?.Dpi==1200 && storage.Load().Active.Settings.Dpi==800,"Mock apply and read");
+                Click("Save profile");
+                Check(storage.Load().Active.Settings.Dpi==1200,"Profile write");
+                Click("Add stage");
+                Check(vm.Draft.Stages.Length==5,"Add stage");
+                Click("Remove active stage");
+                Check(vm.Draft.Stages.Length==4,"Remove stage");
+                vm.Edit(vm.State.Active.Settings.Copy());
+                vm.Navigate(Section.Performance);
+                Click("2000");
+                Check(vm.Draft.PollingRate==2000,"Rate selection");
+                vm.Navigate(Section.Buttons);
+                Click("Side");
+                Click("Next DPI");
+                Check(vm.Draft.Buttons![3]=="Dpi","Side button");
+                Click("Restore defaults");
+                Click("Save profile");
+                vm.Navigate(Section.Profiles);
+                Click("+   New profile");
+                Elements<TextBox>(root).Single().Text="Smoke";
+                Click("Save");
+                Check(storage.Load().Active.Name=="Smoke","New profile");
+                var test=vm.State.Active with { Executable=@"C:\Games\app.exe" };
+                vm.Commit(vm.Profiles.Update(vm.State,test) with {AutoSwitch=true});
+                foreground.Path=@"C:\Windows\explorer.exe";
+                await vm.ForegroundTick();
+                Check(vm.State.ActiveId==vm.State.DefaultId,"Default on exit");
+                foreground.Path=test.Executable;
+                await vm.ForegroundTick();
+                Check(vm.State.ActiveId==test.Id,"App switch");
+                var current=vm.State;
+                await vm.ForegroundTick();
+                Check(ReferenceEquals(current,vm.State),"No repeated switch");
+                vm.Navigate(Section.Settings);
+                Click("Русский");
+                Check(vm.Heading=="Настройки","Language");
+                vm.Commit(vm.State with {AutoSwitch=false,MinimizeToTray=true});
+                window.Close();
+                Check(!window.IsVisible,"Minimize to tray");
+                window.Restore();
+                Check(window.IsVisible,"Restore");
+                vm.Commit(vm.State with {MinimizeToTray=false});
+            }
+            catch(Exception e) { Console.WriteLine(e); errors++; }
+            finally
+            {
+                while (vm.Busy || macros.Busy) await Task.Delay(20);
+                macros.Editor.Load(null);
+                vm.Edit(vm.State.Active.Settings.Copy());
+                vm.Commit(vm.State with {MinimizeToTray=false});
+                window.Close();
+            }
+        },DispatcherPriority.ApplicationIdle);
+        app.Run();
+        Environment.ExitCode=errors;
+    }
+
+    sealed class FakeForeground : IActiveApplicationService
+    {
+        public string? Path {get;set;}
+        public string? GetForegroundExecutable()=>Path;
+    }
+
+    sealed class TestInput : IMacroInput
+    {
+        public nint TargetWindow => 1;
+        public void Send(MacroAction action)=>throw new InvalidOperationException("Unexpected input");
+    }
+}

@@ -1,0 +1,11 @@
+.tools/
+.vs/
+**/bin/
+**/obj/
+dist/
+*.user
+*.suo
+TestResults/
+*.wpsuo
+*.pfx
+*.log

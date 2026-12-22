@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>BeastHub</AssemblyName>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.2.0</Version>
+    <Product>Beast Hub</Product>
+    <ApplicationIcon>../../assets/BeastHub.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.4" />
+    <ProjectReference Include="../BeastHub.Core/BeastHub.Core.csproj"/>
+    <ProjectReference Include="../BeastHub.Devices/BeastHub.Devices.csproj"/>
+    <ProjectReference Include="../BeastHub.Infrastructure/BeastHub.Infrastructure.csproj"/>
+  </ItemGroup>
+</Project>

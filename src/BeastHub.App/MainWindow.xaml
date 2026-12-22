@@ -1,0 +1,38 @@
+<Window x:Class="BeastHub.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Beast Hub" Width="1200" Height="800" MinWidth="960" MinHeight="640" Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Grid x:Name="FrameGrid" Background="{StaticResource Base}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="218"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border Background="{StaticResource Side}" BorderBrush="#22252A" BorderThickness="0,0,1,0">
+            <DockPanel Margin="14,0">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Height="108" Margin="9,0,0,12">
+                    <Path Data="M18,12 H50 L55,18 52,28 45,32 49,36 46,46 38,52 H8 L15,28 H26 L22,42 H35 L38,36 H28 L31,27 H41 L43,22 H15 Z" Stretch="Uniform" Width="37" Fill="{StaticResource Accent}" VerticalAlignment="Center"/>
+                    <TextBlock FontWeight="Black" FontSize="20" VerticalAlignment="Center" Margin="11,0,0,0" FontStyle="Italic">BEAST <Run Foreground="{StaticResource Accent}">HUB</Run></TextBlock>
+                </StackPanel>
+                <StackPanel x:Name="Foot" DockPanel.Dock="Bottom" Margin="0,0,0,18"/>
+                <StackPanel x:Name="Navigation"/>
+            </DockPanel>
+        </Border>
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="69"/><RowDefinition/></Grid.RowDefinitions>
+            <Border HorizontalAlignment="Left" Margin="34,9,0,1" Background="#3A3320" CornerRadius="7" Padding="12,4" Visibility="{Binding DemoVisibility}">
+                <TextBlock FontWeight="Bold" FontSize="13" Foreground="{StaticResource Warning}" Text="DEMO MODE"/>
+            </Border>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,4,5,0">
+                <Button Click="Minimize" Background="Transparent" Padding="16,9" AutomationProperties.Name="Minimize"><Path Data="M0,5 H11" Stroke="#CBD0D7"/></Button>
+                <Button Click="Zoom" Background="Transparent" Padding="16,9" AutomationProperties.Name="Maximize"><Path Data="M0,0 H10 V10 H0 Z" Stroke="#CBD0D7"/></Button>
+                <Button Click="ExitWindow" Background="Transparent" Padding="16,9" AutomationProperties.Name="Close"><Path Data="M0,0 L11,11 M11,0 L0,11" Stroke="#CBD0D7"/></Button>
+            </StackPanel>
+            <Grid Grid.Row="1" Margin="34,0,34,8">
+                <TextBlock Text="{Binding Heading}" FontSize="27" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <StackPanel x:Name="HeaderActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+            <ContentControl Grid.Row="2" x:Name="Body" Margin="34,13,34,28" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            <Border Grid.Row="2" x:Name="Toast" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" CornerRadius="12" Margin="24,0,24,16" Padding="18,13" Background="#30353D" BorderBrush="#51555B" BorderThickness="1" MouseDown="Dismiss">
+                <TextBlock x:Name="Notice" TextWrapping="Wrap" MaxWidth="580" FontWeight="SemiBold"/>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,220 @@
+using static BeastHub.App.UI;
+
+namespace BeastHub.App;
+
+public partial class MainWindow
+{
+    Button? save,apply,revert,capture;
+    TextBlock? editorHint;
+    Features currentMask;
+    bool valid = true;
+    static readonly Features Sensor = Features.Polling | Features.Debounce | Features.Ripple | Features.LiftOff |
+        Features.MotionSync | Features.AngleSnap | Features.HighPerformance | Features.Sleep;
+    MouseSettings Draft => vm.Draft;
+
+    void UpdateActions()
+    {
+        if (save == null || vm.Page is Section.Settings or Section.Overview) return;
+        var changes = vm.Changes(currentMask);
+        save.IsEnabled=vm.Dirty && valid && !vm.Writing;
+        revert!.IsEnabled=vm.Dirty || !valid;
+        capture!.IsEnabled=vm.Connected && !vm.Busy && vm.Device.Settings!=null;
+        apply!.IsEnabled=vm.Allowed(changes) && !vm.Busy && valid;
+        editorHint!.Text=vm.Writing?T("Запись и проверка…","Writing and verifying…"):
+            !vm.Connected?T("Редактирование локального профиля. Запись недоступна.","Local profile only. Device writes unavailable."):
+            vm.Busy?T("Чтение настроек…","Reading settings…"):
+            !valid?T("Проверьте значения DPI","Check DPI values"):
+            !vm.Allowed(changes) && changes!=Features.None ? T("Прошивка или подключение не поддерживает эти изменения.","Firmware or connection does not support these changes."):
+            changes==Features.None ? T("Доступные значения совпадают","Available values match"):
+            T("Профиль отличается от мыши","Profile differs from device");
+    }
+
+    FrameworkElement Actions(Features mask)
+    {
+        currentMask=mask;
+        valid=true;
+        save=Btn(T("Сохранить профиль","Save profile"),()=>vm.Guard(vm.SaveDraft));
+        revert=Tool("close",T("Отменить все правки","Discard all edits"),()=>vm.Edit(vm.State.Active.Settings.Copy()));
+        capture=Tool("copy",T("Скопировать все настройки мыши в редактор","Copy all mouse settings to editor"),()=>
+        {
+            if (!vm.Dirty || Ask(T("Заменить все правки значениями мыши?","Replace all edits with device settings?"))) vm.Capture();
+        });
+        apply=Primary(T("Применить","Apply"),()=>ConfirmApply(mask));
+        editorHint=Text("",13,"Muted");
+        UpdateActions();
+        var result=Split(editorHint, Row(capture,revert,Space(6),save,Space(8),apply));
+        result.Margin=new Thickness(0,0,0,17);
+        return result;
+    }
+
+    async void ConfirmApply(Features mask)
+    {
+        var changes=vm.Changes(mask);
+        var draft=Draft;
+        var device=vm.Device;
+        if (vm.Demo || Ask(T("Записать изменения на мышь? Будет создана резервная копия. Профиль на компьютере сохраняется отдельно.",
+            "Write changes to your mouse? A backup will be created. Save the local profile separately.")+"\n\n"+Summary(changes,draft)))
+        {
+            if (!ReferenceEquals(draft,Draft) || !ReferenceEquals(device,vm.Device)) return;
+            await vm.Apply(mask);
+        }
+    }
+
+    string Summary(Features mask, MouseSettings values)
+    {
+        var lines=new List<string>();
+        foreach(var f in Enum.GetValues<Features>())
+            if (f is not (Features.None or Features.All or Features.SeparateAxes) && mask.HasFlag(f))
+                lines.Add(f switch
+                {
+                    Features.Dpi => "DPI   "+string.Join(" / ",values.Stages)+"   •   "+values.Dpi+
+                        (values.YStages==null?"":"\nY   "+string.Join(" / ",values.YStages)),
+                    Features.Polling => values.PollingRate+" "+vm.Hz,
+                    Features.Buttons => string.Join(", ",values.Buttons??MouseSettings.StandardButtons),
+                    Features.Debounce => "Debounce   "+values.DebounceMs+" ms",
+                    Features.LiftOff => "LOD   "+values.LiftOffMm+" mm",
+                    Features.Sleep => T("Сон   ","Sleep   ")+values.SleepMinutes+" min",
+                    _ => f+"   "+(f switch
+                    {
+                        Features.MotionSync => values.MotionSync,
+                        Features.HighPerformance => values.HighPerformance,
+                        Features.Ripple => values.Ripple,
+                        _ => values.AngleSnap
+                    } ? "ON":"OFF")
+                });
+        return string.Join("\n",lines);
+    }
+
+    FrameworkElement Sensitivity()
+    {
+        var layout=Stack(Actions(Features.Dpi));
+        var active=Draft.ActiveStage;
+        var stages=Strip(Draft.Stages.Select((dpi,i)=>
+        {
+            var color=i==active?"Accent":"Ink";
+            var b=Btn(Stack(Text(T("Ступень ","Stage ")+(i+1),12,i==active?"Accent":"Muted",false,4),
+                    Text(dpi.ToString(),21,color,true)),
+                ()=>vm.Edit(Draft with {ActiveStage=i}),i==active?"Selection":"Hover",pad:7);
+            b.BorderBrush=B(i==active?"Accent":"Clear");
+            return b;
+        }));
+        var plus=Tool("plus",T("Добавить ступень","Add stage"),()=>
+        {
+            var s=Draft;
+            vm.Edit(s with {Stages=[..s.Stages,s.Dpi],ActiveStage=s.Stages.Length,
+                YStages=s.YStages==null?null:[..s.YStages,s.YStages[active]]});
+        },"Accent");
+        var minus=Tool("remove", T("Удалить активную ступень","Remove active stage"),()=>
+        {
+            int[] Remove(int[] values)=>values.Where((_,i)=>i!=active).ToArray();
+            vm.Edit(Draft with {Stages=Remove(Draft.Stages),ActiveStage=Math.Min(active,Draft.Stages.Length-2),
+                YStages=Draft.YStages==null?null:Remove(Draft.YStages)});
+        });
+        plus.IsEnabled=Draft.Stages.Length<6;
+        minus.IsEnabled=Draft.Stages.Length>1;
+        var group=Stack(Split(Text(T("Ступени DPI","DPI stages"),18,"Ink",true),Row(minus,plus)),Space(0,12),stages);
+        layout.Children.Add(Box(group,bottom:15));
+        var title=Text(T("Чувствительность","Sensitivity"),17,"Ink",true);
+        var split=Toggle("X / Y",Draft.YStages!=null,on=>vm.Edit(Draft with { YStages=on?[.. Draft.Stages]:null }));
+        var editor=Stack(Split(title,Row(Text(T("Разделить X и Y","Separate X and Y"),13,"Soft"),Space(12),split)),Space(0,12));
+        bool[] errors=[false,false];
+        void Axis(int axis)
+        {
+            var initial=(axis==0?Draft.Stages:Draft.YStages!)[active];
+            var big=Text(initial.ToString(),46,"Ink",true);
+            var input=new TextBox { Width=98,Text=initial.ToString(),MaxLength=5, FontSize=16,VerticalAlignment=VerticalAlignment.Center };
+            var slider=new Slider { Minimum=50,Maximum=30000,Value=initial,TickFrequency=50,SmallChange=50,LargeChange=400,IsSnapToTickEnabled=true };
+            var value=Row(big,Space(10),Text(Draft.YStages==null?"DPI":axis==0?"DPI   X":"DPI   Y",16,"Accent",true));
+            editor.Children.Add(Split(value,input));
+            editor.Children.Add(slider);
+            editor.Children.Add(Split(Text("50",12,"Muted"),Text("30 000",12,"Muted")));
+            void Set(int dpi)
+            {
+                var stage=(int[])(axis==0?Draft.Stages:Draft.YStages!).Clone();
+                stage[active]=dpi;
+                vm.Edit(axis==0?Draft with {Stages=stage}:Draft with {YStages=stage},false);
+                big.Text=dpi.ToString();
+                if (axis==0) ((TextBlock)((StackPanel)((Button)stages.Children[active]).Content).Children[1]).Text=dpi.ToString();
+                UpdateActions();
+            }
+            slider.ValueChanged+=(_,_)=>input.Text=((int)slider.Value).ToString();
+            input.TextChanged+=(_,_) =>
+            {
+                errors[axis]=!int.TryParse(input.Text,out var dpi) || dpi is <50 or >30000 || dpi%50!=0;
+                input.BorderBrush=B(errors[axis]?"Error":"Line");
+                valid=!errors.Any(x=>x);
+                if (!errors[axis]) { slider.Value=dpi; Set(dpi); }
+                else UpdateActions();
+            };
+            editor.Children.Add(Space(0,13));
+            editor.Children.Add(Strip(new[]{400,800,1600,3200}.Select(p=>Btn(p.ToString(),()=>input.Text=p.ToString()))));
+        }
+        Axis(0);
+        if (Draft.YStages!=null) { editor.Children.Add(Space(0,15)); Axis(1); }
+        editor.Children.Add(Space(0,20));
+        editor.Children.Add(Text(T("Шаг 50 DPI. Чем выше значение, тем дальше перемещается курсор при том же движении мыши.",
+            "Adjust in steps of 50 DPI. Higher values move the cursor farther for the same mouse movement."),13,"Muted"));
+        layout.Children.Add(Box(editor,26));
+        return layout;
+    }
+
+    static FrameworkElement Setting(string label,string description,FrameworkElement control, bool enabled=true)
+    {
+        control.IsEnabled=enabled;
+        control.Margin=new Thickness(14,0,0,0);
+        var row=Split(Stack(Text(label,15,"Ink",true,4),Text(description,13,"Muted")),control);
+        row.Margin=new Thickness(0,10,0,10);
+        return row;
+    }
+    static Border Group(string title,params FrameworkElement[] rows)
+    {
+        var list=Stack(Text(title,18,"Ink",true,6));
+        foreach(var row in rows) list.Children.Add(row);
+        return Box(list,21,bottom:14);
+    }
+
+    static FrameworkElement Choice<TValue>(IEnumerable<TValue> values, TValue current, Action<TValue> change, Func<TValue,string>? display=null)
+    {
+        return Strip(values.Select(x=>
+        {
+            var selected=Equals(current,x);
+            return Btn(display?.Invoke(x)??x!.ToString()!,()=>change(x),selected?"Accent":"Hover",selected?"Base":"Soft",9);
+        }),5);
+    }
+    static StackPanel Stepper(int value,int min,int max,Action<int> change,string unit,string? zero=null)
+    {
+        var down=Tool("remove","−",()=>change(value-1));
+        var up=Tool("plus","+",()=>change(value+1));
+        down.IsEnabled=value>min;
+        up.IsEnabled=value<max;
+        var text=Text(value==0 && zero!=null?zero:value+" "+unit,14,"Accent",true);
+        text.Width=76; text.TextAlignment=TextAlignment.Center;
+        return Row(down,text,up);
+    }
+
+    FrameworkElement Performance()
+    {
+        var p=Draft;
+        var rates=vm.Device.Rates??[125,250,500,1000,2000,4000,8000];
+        var poll=Stack(Text(T("Частота опроса","Polling rate")+"   •   "+vm.Hz,18,"Ink",true,7),
+            Text(T("Выше частота — чаще обновляется позиция и быстрее расходуется заряд.",
+              "Higher rates report movement more often and consume more power."),13,"Muted",false,17),
+            Choice(rates,p.PollingRate,x=>vm.Edit(p with { PollingRate=x })));
+        FrameworkElement Switch(string name,string hint,bool current,Func<bool,MouseSettings> update)=>
+            Setting(name,hint,Toggle(name,current,x=>vm.Edit(update(x))));
+        return Stack(Actions(Sensor), Box(poll,21,bottom:14),
+            Group(T("Сенсор","Sensor"),
+                Switch("Motion Sync",T("Синхронизирует данные сенсора и USB. Возможна небольшая задержка.","Aligns sensor data to USB reports. May add slight latency."),p.MotionSync,x=>p with {MotionSync=x}),
+                Setting(T("Высота отрыва","Lift-off distance"),T("Выше этого уровня сенсор перестаёт отслеживать движение.","Stops tracking when lifted above this height."),
+                    Choice(new[]{.7,1d,2d},p.LiftOffMm,x=>vm.Edit(p with {LiftOffMm=x}),x=>x+T(" мм"," mm"))),
+                Switch("Ripple Control",T("Сглаживает дрожание при высоком DPI, добавляет фильтрацию.","Filters jitter at high DPI and adds smoothing."),p.Ripple,x=>p with {Ripple=x}),
+                Switch("Angle Snapping",T("Выпрямляет траектории. Может мешать точному прицеливанию.","Straightens lines and can affect precision aiming."),p.AngleSnap,x=>p with {AngleSnap=x})),
+            Group(T("Отклик","Responsiveness"),
+                Setting(T("Подавление дребезга","Debounce time"),T("0–15 мс. Меньше задержка — выше риск двойного клика.","0–15 ms. Lower delays increase the risk of double clicks."),
+                    Stepper(p.DebounceMs,0,15,x=>vm.Edit(p with {DebounceMs=x}),T("мс","ms"))),
+                Switch("Hyper Mode",T("Повышает производительность за счёт заряда.","Prioritizes performance over battery life."),p.HighPerformance,x=>p with {HighPerformance=x})),
+            Group(T("Энергосбережение","Power management"),
+                Setting(T("Спящий режим","Sleep timer"),T("1–30 минут без движения. Отключение сна увеличит расход.","1–30 minutes idle. Disabling sleep uses more power."),
+                    Stepper(p.SleepMinutes,0,30,x=>vm.Edit(p with {SleepMinutes=x}),T("мин","min"),T("Выкл.","Off")))));
+    }
+}

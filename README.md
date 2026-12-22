@@ -1,0 +1,67 @@
+# Beast Hub
+
+**Windows desktop software for the WLMOUSE Beast X Max** · [Русская версия](README.ru.md) · [Download v0.2.0](https://github.com/man1akmn/BeastHub/releases/tag/v0.2.0)
+
+Configure sensitivity, switch mouse settings when a game opens and edit input macros from one desktop app. Beast Hub runs offline and stores profiles locally. The self-contained Windows x64 build includes the .NET runtime.
+
+![Beast Hub dashboard showing the mouse, battery, DPI and polling rate in demo mode](assets/Overview.png)
+
+## Try it without a mouse
+
+Extract the portable ZIP, open PowerShell in the extracted folder and run the following command.
+
+```powershell
+.\BeastHub\BeastHub.exe --demo
+```
+
+Open **Sensitivity**, change a DPI stage and switch profiles. Demo mode uses a simulated device and separate settings. It makes no HID writes. Macro testing can still send real input to Windows. Use an empty text document and press **Ctrl+Shift+F11** to stop playback.
+
+For a real device, exit the demo from the tray, connect the Beast Max 8K receiver, close other mouse configuration tools and launch BeastHub.exe normally. **Save profile** stores a local copy. **Apply** requests confirmation before writing the selected settings to the mouse.
+
+## What the app handles
+
+| Workflow | Implementation |
+| --- | --- |
+| Device setup | Read battery, firmware, DPI and polling rate. Edit DPI stages, sensor settings and button mappings. |
+| Application profiles | Associate a profile with an executable. Opt in to automatic switching when the foreground application changes. |
+| Macro editing | Record in a dedicated window, reorder steps, adjust delays, undo edits and exchange validated JSON files. |
+| Playback | Run once, repeat while held, toggle or repeat a fixed number of times. Bind the wheel click or either side button per profile. |
+| Daily use | Switch between English and Russian, minimize to the tray and configure startup and battery alerts. |
+
+![Three-pane macro editor with the library, action sequence and playback controls](assets/Macros.png)
+
+## Engineering decisions
+
+**Verifying device writes.** A successful USB transfer alone cannot tell the user whether a setting changed. Beast Hub serializes HID requests, takes a snapshot before writing and reads back the result. Unrecognized firmware and interfaces are blocked from writes.
+
+**Keeping input under control.** The player allows one sequence at a time, tracks synthetic presses and attempts to release them on cancellation, loss of focus or disconnection. Recording ends when the dedicated window loses focus. Playback uses Windows SendInput and requires Beast Hub to stay open. The original button action remains active.
+
+**Separating hardware from the UI.** The WPF application uses MVVM and dependency injection. Core owns domain rules, Devices implements the HID transport and Infrastructure provides storage and Windows integration. Tests can exercise the same logic without touching a physical device.
+
+## Verification and limits
+
+The v0.2.0 test run passed **150 xUnit tests** and **36 UI and integration checks**. On one Beast X Max with an 8K receiver and firmware 1.0.2.7, testing confirmed reads and reversible changes to DPI and polling rate. Physical macro triggers, real input delivery and disconnect behavior still require manual validation. The 1K mini receiver is unsupported.
+
+The ZIP and per-user MSI are unsigned preview builds. Check the SHA-256 sums in the release before installation. Some games restrict automation. Review their rules before using macros.
+
+## Build from source
+
+Use Windows x64, PowerShell 7 and the .NET 10 SDK. Run from the repository root.
+
+```powershell
+.\scripts\build.ps1
+.\scripts\test.ps1
+.\scripts\publish.ps1
+```
+
+Publishing produces a self-contained folder, portable ZIP, WiX installer and checksums under `dist`. Use `-SkipInstaller` to omit the MSI.
+
+## Documentation
+
+Technical notes are available in Russian.
+
+[Architecture](docs/ARCHITECTURE.md) · [HID protocol](docs/PROTOCOL.md) · [Feature support](docs/SUPPORTED_FEATURES.md) · [Macro guide](docs/MACROS.md) · [Testing](docs/TESTING.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Changelog](CHANGELOG.md)
+
+[MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Developer profile](https://github.com/man1akmn)
+
+Independent project. WLMOUSE and Beast X Max are trademarks of their respective owners.

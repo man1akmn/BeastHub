@@ -1,0 +1,29 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Beast Hub" Manufacturer="Beast Hub" Version="$(var.Version)"
+           UpgradeCode="01E1392B-133F-4896-A5F1-869711F0355D"
+           Scope="perUser" Compressed="yes" InstallerVersion="500">
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Beast Hub is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
+    <Icon Id="BeastHub.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="BeastHub.ico" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Beast Hub" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenu" Guid="03B74D16-77F0-494F-BF80-A9D7FD8D8BA6">
+        <Shortcut Id="LaunchApp" Name="Beast Hub" Target="[INSTALLFOLDER]BeastHub.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="BeastHub.ico" />
+        <RegistryValue Root="HKCU" Key="Software\BeastHub\Installer" Name="Shortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="UserPrograms" Directory="UserPrograms" On="uninstall" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="BeastHub" Title="Beast Hub">
+      <ComponentRef Id="StartMenu" />
+      <ComponentGroupRef Id="Payload" />
+    </Feature>
+  </Package>
+</Wix>
