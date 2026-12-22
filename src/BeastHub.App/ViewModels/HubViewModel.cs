@@ -77,9 +77,32 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
         Draft = State.Active.Settings.Copy();
     }
 
+    bool followDpi;
+    public MouseSettings? LiveDpi { get; private set; }
+    public bool PendingDpi => LiveDpi!=null &&
+        SettingsMerge.Differences(Draft,State.Active.Settings).HasFlag(Features.Dpi) &&
+        SettingsMerge.Differences(Draft,LiveDpi).HasFlag(Features.Dpi);
+
+    void SyncDpi()
+    {
+        LiveDpi=followDpi && Connected && Device.Readable.HasFlag(Features.Dpi) && Device.Settings is {} current
+            ? SettingsMerge.Combine(Draft,current,Features.Dpi).Copy() : null;
+    }
+
+    public void OpenCurrentDpi()
+    {
+        Page=Section.Sensitivity;
+        followDpi=true;
+        SyncDpi();
+        Changed?.Invoke(true);
+        OnPropertyChanged(nameof(Heading));
+    }
+
     [RelayCommand]
     public void Navigate(Section section)
     {
+        followDpi=false;
+        LiveDpi=null;
         Page = section;
         Changed?.Invoke(true);
         OnPropertyChanged(nameof(Heading));
@@ -87,6 +110,8 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
 
     public void Edit(MouseSettings next, bool redraw = true)
     {
+        followDpi=false;
+        LiveDpi=null;
         Draft = next;
         if (redraw) Changed?.Invoke(true);
     }
@@ -132,6 +157,7 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
             !State.Profiles.Select(p=>p.Executable).SequenceEqual(next.Profiles.Select(p=>p.Executable))) lastForeground = null;
         State = next;
         if (reload || activeChanged) Draft = next.Active.Settings.Copy();
+        SyncDpi();
         OnPropertyChanged(nameof(Heading));
         Changed?.Invoke(true);
         if (Demo && (reload || activeChanged)) _ = SyncDemo();
@@ -171,6 +197,7 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
     void Accept(DeviceState result)
     {
         Device = result;
+        SyncDpi();
         if (result.Battery is int pct)
         {
             if (pct > State.BatteryThreshold + 3 || result.Charging == true) low = false;
@@ -180,7 +207,7 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
                 Notify?.Invoke(T($"Заряд мыши {pct}%", $"Mouse battery at {pct}%"));
             }
         }
-        Changed?.Invoke(false);
+        Changed?.Invoke(followDpi);
     }
 
     public async Task Refresh()

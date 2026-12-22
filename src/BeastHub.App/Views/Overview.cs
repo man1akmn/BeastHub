@@ -133,7 +133,13 @@ public partial class MainWindow
             g.Children.Add(gauge);
         }
         if (!target.HasValue) return Box(g,0);
-        var card=Btn(g,()=>vm.Navigate(target.Value),"Panel");
+        var card=Btn(g,()=>
+        {
+            if(target!=Section.Sensitivity) { vm.Navigate(target.Value); return; }
+            vm.OpenCurrentDpi();
+            if(!vm.Demo && !vm.Busy) _=RefreshDevice();
+        },"Panel");
+        System.Windows.Automation.AutomationProperties.SetName(card,T("Обзор · ","Overview · ")+title);
         card.VerticalAlignment=VerticalAlignment.Stretch;
         card.VerticalContentAlignment=VerticalAlignment.Stretch;
         card.HorizontalContentAlignment=HorizontalAlignment.Stretch;

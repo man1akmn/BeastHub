@@ -1,4 +1,6 @@
-# Beast Hub 0.3.1 · preview
+# Beast Hub 0.3.1.1 · preview
+
+Select **Overview → Sensitivity** to see the mouse’s active DPI stage. The on-device readout stays visible while you edit. Unsaved DPI changes remain available through **Return to edits**.
 
 ![Review mouse settings](assets/Apply.png)
 

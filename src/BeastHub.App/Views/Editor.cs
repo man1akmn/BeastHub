@@ -10,15 +10,28 @@ public partial class MainWindow
     bool valid = true;
     static readonly Features Sensor = Features.Polling | Features.Debounce | Features.Ripple | Features.LiftOff |
         Features.MotionSync | Features.AngleSnap | Features.HighPerformance | Features.Sleep;
-    MouseSettings Draft => vm.Draft;
+    MouseSettings Draft => vm.LiveDpi ?? vm.Draft;
+    TextBlock? currentDpi;
+
+    void UpdateDpiLabel()
+    {
+        if(currentDpi==null || vm.Page!=Section.Sensitivity) return;
+        currentDpi.Text="";
+        if(!vm.Connected || !vm.Device.Readable.HasFlag(Features.Dpi) || vm.Device.Settings is not {} actual)return;
+        var dpi=actual.YStages==null?actual.Dpi.ToString():$"{actual.Dpi} × {actual.YStages[actual.ActiveStage]}";
+        currentDpi.Text=T($"На мыши   {dpi} DPI   ·   ступень {actual.ActiveStage+1}",
+            $"On device   {dpi} DPI   ·   stage {actual.ActiveStage+1}");
+    }
 
     Button? applyColors;
     void UpdateActions()
     {
         if (save == null || vm.Page is Section.Settings or Section.Overview) return;
+        UpdateDpiLabel();
         var changes = vm.Changes(currentMask);
+        if(vm.LiveDpi!=null) changes &= ~Features.Dpi;
         if (applyColors!=null) applyColors.IsEnabled=!vm.Busy && vm.Allowed(vm.Changes(Features.DpiColors));
-        save.IsEnabled=vm.Dirty && valid && !vm.Writing;
+        save.IsEnabled=!vm.PendingDpi && vm.Dirty && valid && !vm.Writing;
         revert!.IsEnabled=vm.Dirty || !valid;
         capture!.IsEnabled=vm.Connected && !vm.Busy && vm.Device.Settings!=null;
         apply!.IsEnabled=vm.Allowed(changes) && !vm.Busy && valid;
@@ -52,6 +65,7 @@ public partial class MainWindow
 
     async void ConfirmApply(Features mask,bool fromTray=false)
     {
+        if(vm.LiveDpi!=null && !fromTray) mask &= ~Features.Dpi;
         var changes=vm.Changes(mask);
         var draft=Draft;
         var device=vm.Device;
@@ -101,7 +115,14 @@ public partial class MainWindow
     FrameworkElement Sensitivity()
     {
         var palette=vm.Device.Readable.HasFlag(Features.DpiColors) ? Draft.DpiColors ?? vm.Device.Settings?.DpiColors : null;
+        currentDpi=Text("",13,"Accent",true);
         var layout=Stack(Actions(Features.Dpi | (palette!=null ? Features.DpiColors : Features.None)));
+        if(vm.PendingDpi)
+        {
+            layout.Children.Add(Split(Text(T("Правки DPI сохранены в редакторе","Your DPI edits are still in the editor"),14,"Soft"),
+                Btn(T("Вернуться к правкам","Return to edits"),()=>vm.Navigate(Section.Sensitivity))));
+            layout.Children.Add(Space(0,10));
+        }
         var active=Draft.ActiveStage;
         var stages=Strip(Draft.Stages.Select((dpi,i)=>
         {
@@ -129,7 +150,7 @@ public partial class MainWindow
         });
         plus.IsEnabled=Draft.Stages.Length<6;
         minus.IsEnabled=Draft.Stages.Length>1;
-        var group=Stack(Split(Text(T("Ступени DPI","DPI stages"),18,"Ink",true),Row(minus,plus)),Space(0,12),stages);
+        var group=Stack(Split(Row(Text(T("Ступени DPI","DPI stages"),18,"Ink",true),Space(16),currentDpi),Row(minus,plus)),Space(0,12),stages);
         if (palette!=null)
         {
             group.Children.Add(Space(0,16));
@@ -188,6 +209,7 @@ public partial class MainWindow
         editor.Children.Add(Space(0,20));
         editor.Children.Add(Text(T("Шаг 50 DPI. Чем выше значение, тем дальше перемещается курсор при том же движении мыши.",
             "Adjust in steps of 50 DPI. Higher values move the cursor farther for the same mouse movement."),13,"Muted"));
+        group.IsEnabled=editor.IsEnabled=!vm.PendingDpi;
         layout.Children.Add(Box(editor,26));
         return layout;
     }

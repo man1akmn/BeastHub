@@ -121,6 +121,28 @@ internal class Program
                 Check(HubFiles.Select(window,vm.T,saveAs:"example.json")==null,"Cancel file export");
                 CaptureDialog("Action");
                 Check(MacroDialogs.Edit(window,macros)==null,"Cancel macro action");
+                var local=vm.Draft;
+                vm.Edit(local with {Stages=[400,950],ActiveStage=1,PollingRate=500});
+                vm.Navigate(Section.Overview);
+                Click("Обзор · Чувствительность");
+                Check(vm.Page==Section.Sensitivity && vm.LiveDpi?.Dpi==800 && vm.PendingDpi &&
+                    Elements<TextBox>(root).Single().Text=="800","Overview shows device DPI despite draft");
+                Check(vm.Draft.Dpi==950 && vm.Draft.PollingRate==500,"Preview preserves unsaved settings");
+                Click("Вернуться к правкам");
+                Check(Elements<TextBox>(root).Single().Text=="950","Return to unsaved DPI");
+                vm.Edit(local);
+                var hardware=before with { Stages=[400,800,800,1250,3200,6400], ActiveStage=3,
+                    YStages=[400,800,800,1350,3200,6400] };
+                await demo.ApplyAsync(hardware,Features.Dpi,default);
+                await vm.Refresh();
+                vm.Navigate(Section.Overview);
+                Click("Обзор · Чувствительность");
+                Check(vm.LiveDpi?.ActiveStage==3 && !vm.Dirty &&
+                    Elements<TextBox>(root).Select(x=>x.Text).SequenceEqual(new[]{"1250","1350"}),"Actual stage and both axes without dirtying profile");
+                await demo.ApplyAsync(before,Features.Dpi,default);
+                await vm.Refresh();
+                root.UpdateLayout();
+                Check(vm.LiveDpi?.Dpi==800 && vm.Draft==local,"Refresh follows active stage");
                 await MacroIntegration.Run(Check);
                 vm.Navigate(Section.Macros);
                 Click("+  Создать");
