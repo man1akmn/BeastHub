@@ -112,24 +112,48 @@ public partial class MainWindow
         finally { confirming=false; }
     }
 
+    internal DpiReorder? dpiReorder;
+    Vector[]? dpiLanding;
+
     FrameworkElement Sensitivity()
     {
         var palette=vm.Device.Readable.HasFlag(Features.DpiColors) ? Draft.DpiColors ?? vm.Device.Settings?.DpiColors : null;
+        MouseSettings WithPalette()=>Draft.DpiColors==null && palette!=null ? Draft with { DpiColors=palette } : Draft;
         currentDpi=Text("",13,"Accent",true);
         var layout=Stack(Actions(Features.Dpi | (palette!=null ? Features.DpiColors : Features.None)));
         var active=Draft.ActiveStage;
+        var numbers=new TextBlock[Draft.Stages.Length];
         var stages=Strip(Draft.Stages.Select((dpi,i)=>
         {
             var color=i==active?"Accent":"Ink";
-            var label=Stack(Text("DPI "+(i+1),12,i==active?"Accent":"Muted",false,4),
+            var heading=Row(Icon("grip",14,i==active?"Accent":"Muted"),Space(4),
+                numbers[i]=Text("DPI "+(i+1),12,i==active?"Accent":"Muted"));
+            heading.Margin=new Thickness(0,0,0,4);
+            heading.HorizontalAlignment=HorizontalAlignment.Center;
+            var label=Stack(heading,
                     Text(dpi.ToString(),21,color,true));
             if (palette!=null) label.Children.Add(new Border { Background=Swatch(palette[i]), Width=34, Height=4,
                 CornerRadius=new CornerRadius(2), Margin=new Thickness(0,7,0,0) });
             var b=Btn(label,
                 ()=>vm.Edit(Draft with {ActiveStage=i}),i==active?"Selection":"Hover",pad:7);
+            ((TextBlock)label.Children[1]).TextAlignment=TextAlignment.Center;
+            System.Windows.Automation.AutomationProperties.SetName(b,$"DPI {i+1} · {dpi}");
             b.BorderBrush=B(i==active?"Accent":"Clear");
             return b;
         }));
+        var slot=new Border { Background=B("Selection"), BorderBrush=B("Accent"), Opacity=.42,
+            BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10), HorizontalAlignment=HorizontalAlignment.Left,
+            IsHitTestVisible=false, Visibility=Visibility.Collapsed };
+        var rack=new Grid();
+        rack.Children.Add(slot);
+        rack.Children.Add(stages);
+        dpiReorder=new DpiReorder(stages,numbers,slot,(from,to,landing)=>
+        {
+            if(!stages.IsLoaded || vm.Page!=Section.Sensitivity || vm.Writing)return;
+            dpiLanding=landing;
+            try { vm.Edit(DpiOrder.Move(WithPalette(),from,to)); }
+            finally { dpiLanding=null; }
+        },dpiLanding,T("Перетащите для смены порядка · Ctrl + ← / →","Drag to reorder · Ctrl + ← / →"));
         var plus=Tool("plus",T("Добавить уровень DPI","Add stage"),()=>
         {
             var s=Draft;
@@ -138,13 +162,11 @@ public partial class MainWindow
         },"Accent");
         var minus=Tool("remove", T("Удалить активный уровень DPI","Remove active stage"),()=>
         {
-            int[] Remove(int[] values)=>values.Where((_,i)=>i!=active).ToArray();
-            vm.Edit(Draft with {Stages=Remove(Draft.Stages),ActiveStage=Math.Min(active,Draft.Stages.Length-2),
-                YStages=Draft.YStages==null?null:Remove(Draft.YStages)});
+            vm.Edit(DpiOrder.RemoveActive(WithPalette()));
         });
         plus.IsEnabled=Draft.Stages.Length<6;
         minus.IsEnabled=Draft.Stages.Length>1;
-        var group=Stack(Split(Row(Text(T("Уровни DPI","DPI levels"),18,"Ink",true),Space(16),currentDpi),Row(minus,plus)),Space(0,12),stages);
+        var group=Stack(Split(Row(Text(T("Уровни DPI","DPI levels"),18,"Ink",true),Space(16),currentDpi),Row(minus,plus)),Space(0,12),rack);
         if (palette!=null)
         {
             group.Children.Add(Space(0,16));
@@ -160,7 +182,13 @@ public partial class MainWindow
             applyColors=Btn(T("Только цвета","Colors only"),()=>ConfirmApply(Features.DpiColors));
             applyColors.ToolTip=T("Записать палитру без изменения DPI","Apply the palette without changing DPI");
             UpdateActions();
-            group.Children.Add(Split(Text(T($"Цвет индикатора · DPI {active+1}",$"Indicator color · DPI {active+1}"),14,"Soft",true),Row(pick,Space(10),applyColors)));
+            var caption=Text("",14,"Soft",true);
+            caption.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding("Text")
+            {
+                Source=numbers[active],
+                StringFormat=T("Цвет индикатора · {0}","Indicator color · {0}")
+            });
+            group.Children.Add(Split(caption,Row(pick,Space(10),applyColors)));
         }
         layout.Children.Add(Box(group,bottom:15));
         var title=Text(T("Чувствительность","Sensitivity"),17,"Ink",true);

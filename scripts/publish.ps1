@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch] $SkipTests, [switch] $SkipInstaller)
+param([switch] $SkipTests, [switch] $SkipInstaller, [switch] $Versioned)
 
 . "$PSScriptRoot\sdk.ps1"
 if (-not $SkipTests) { & "$PSScriptRoot\test.ps1" -Configuration Release }
@@ -32,6 +32,7 @@ if (-not $SkipInstaller) {
 }
 
 $dist = Join-Path $Root 'dist'
+if ($Versioned) { $dist = Join-Path $dist $version }
 if (-not (Test-Path -LiteralPath $dist)) { New-Item -ItemType Directory -Path $dist | Out-Null }
 $archive = Join-Path $stage 'previous'
 foreach ($directory in $dist, $stage) {

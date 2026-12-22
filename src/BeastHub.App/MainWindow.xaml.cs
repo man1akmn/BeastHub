@@ -128,7 +128,7 @@ public partial class MainWindow : Window
 
     async void Tick(object? sender,EventArgs args)
     {
-        if (vm.Busy || !IsEnabled || menu.Visible || confirming || macros.Busy) return;
+        if (dpiReorder?.Tracking==true || vm.Busy || !IsEnabled || menu.Visible || confirming || macros.Busy) return;
         if (!vm.Demo && (Environment.TickCount64 >= nextRead ||
             macros.Playing && Environment.TickCount64-lastRead>=8000)) await RefreshDevice();
         if (!macros.Recorder.IsRecording && !macros.Testing) await vm.ForegroundTick();
@@ -252,7 +252,7 @@ public partial class MainWindow : Window
         Foot.Children.Clear();
         Foot.Children.Add(Tab(Section.Settings));
         Foot.Children.Add(new Border { Background=B("Line"),Height=1,Margin=new Thickness(10,11,10,19) });
-        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.3.1.2",12,"Muted"));
+        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.3.2",12,"Muted"));
         status.Margin=new Thickness(13,0,0,6);
         Foot.Children.Add(status);
         HeaderActions.Children.Clear();
@@ -276,6 +276,7 @@ public partial class MainWindow : Window
             full = true;
         }
         if (!full && vm.Page!=Section.Overview) { if(vm.Page!=Section.Macros) UpdateActions(); return; }
+        dpiReorder=null;
         if (vm.Page == Section.Overview) Body.Content=Overview();
         else if (OtherMouse && vm.Page is Section.Sensitivity or Section.Buttons or Section.Performance)
             Body.Content=UnsupportedPage();

@@ -1,4 +1,8 @@
-# Beast Hub 0.3.1.2 · preview
+# Beast Hub 0.3.2 · preview
+
+Drag any DPI card to rearrange levels in **Sensitivity**. Press Esc to cancel or Ctrl + Left / Right to move a focused card. The X/Y pair, color and active selection follow the level. Use **Apply** to update the device and **Save profile** to keep the order locally.
+
+![Reordering DPI levels](assets/DpiReorder.png)
 
 Opening **Sensitivity** from Overview or the sidebar selects the mouse’s active DPI level and allows immediate editing.
 

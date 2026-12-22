@@ -149,6 +149,48 @@ internal class Program
                 await vm.Refresh();
                 root.UpdateLayout();
                 Check(vm.LiveDpi?.Dpi==800 && vm.Draft==local,"Refresh follows active stage");
+                // Exercise the same drag calculations and redraw as the pointer handlers
+                // without moving the physical cursor or sending Windows input.
+                var initial=vm.LiveDpi!;
+                window.dpiReorder!.Start(0,20);
+                window.dpiReorder.Move(21);
+                window.dpiReorder.Finish(true);
+                root.UpdateLayout();
+                Check(vm.Draft.ActiveStage==0,"Short press selects a level");
+                Click("Удалить активный уровень DPI");
+                Click("Добавить уровень DPI");
+                Elements<TextBox>(root).Single().Text="400";
+                root.UpdateLayout();
+                var drag=window.dpiReorder!;
+                Check(drag.Pitch>0 && vm.Draft.Stages[^1]==400,"Recreated 400 DPI is last");
+                drag.Start(3,3.5*drag.Pitch);
+                drag.Move(1.5*drag.Pitch);
+                Check(drag.Destination==1 && vm.Draft.ActiveStage==3,"Drag preview leaves draft intact");
+                drag.Finish(false);
+                Check(vm.Draft.Stages[^1]==400 && !drag.Tracking,"Cancelled drag restores order");
+                await Task.Delay(200);
+                drag.Start(3,3.5*drag.Pitch);
+                drag.Move(.85*drag.Pitch);
+                await Task.Delay(180);
+                Check(Elements<TextBlock>(root).Any(t=>t.Text=="Цвет индикатора · DPI 1"),"Color label follows drop position");
+                var preview=new RenderTargetBitmap(1200,800,96,96,PixelFormats.Pbgra32);
+                preview.Render(root);
+                var png=new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(preview));
+                using(var output=File.Create(Path.Combine(path,"Drag.png")))png.Save(output);
+                drag.Finish(true);
+                root.UpdateLayout();
+                Check(vm.Draft.ActiveStage==0 && vm.Draft.Stages.SequenceEqual(initial.Stages)
+                    && vm.Draft.DpiColors!.SequenceEqual(before.DpiColors!),"Drop first carries color and selection");
+                Check(vm.Device.Settings!.Dpi==800 && storage.Load().Active.Settings.Dpi==800,"Reorder does not write or save");
+                await Task.Delay(190);
+                drag=window.dpiReorder!;
+                drag.Start(0,drag.Pitch/2);
+                drag.Move(drag.Pitch*2.5);
+                drag.Finish(true);
+                root.UpdateLayout();
+                Check(vm.Draft.ActiveStage==2 && vm.Draft.Dpi==400,"Move right preserves sensitivity");
+                vm.Edit(local);
                 await MacroIntegration.Run(Check);
                 vm.Navigate(Section.Macros);
                 Click("+  Создать");
