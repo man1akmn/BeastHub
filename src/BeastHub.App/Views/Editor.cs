@@ -12,10 +12,12 @@ public partial class MainWindow
         Features.MotionSync | Features.AngleSnap | Features.HighPerformance | Features.Sleep;
     MouseSettings Draft => vm.Draft;
 
+    Button? applyColors;
     void UpdateActions()
     {
         if (save == null || vm.Page is Section.Settings or Section.Overview) return;
         var changes = vm.Changes(currentMask);
+        if (applyColors!=null) applyColors.IsEnabled=!vm.Busy && vm.Allowed(vm.Changes(Features.DpiColors));
         save.IsEnabled=vm.Dirty && valid && !vm.Writing;
         revert!.IsEnabled=vm.Dirty || !valid;
         capture!.IsEnabled=vm.Connected && !vm.Busy && vm.Device.Settings!=null;
@@ -31,6 +33,7 @@ public partial class MainWindow
 
     FrameworkElement Actions(Features mask)
     {
+        applyColors=null;
         currentMask=mask;
         valid=true;
         save=Btn(T("Сохранить профиль","Save profile"),()=>vm.Guard(vm.SaveDraft));
@@ -69,6 +72,7 @@ public partial class MainWindow
                 {
                     Features.Dpi => "DPI   "+string.Join(" / ",values.Stages)+"   •   "+values.Dpi+
                         (values.YStages==null?"":"\nY   "+string.Join(" / ",values.YStages)),
+                    Features.DpiColors => T("Цвета DPI   ","DPI colors   ")+string.Join("  ",(values.DpiColors??[]).Select(x=>$"#{x:X6}")),
                     Features.Polling => values.PollingRate+" "+vm.Hz,
                     Features.Buttons => string.Join(", ",values.Buttons??MouseSettings.StandardButtons),
                     Features.Debounce => "Debounce   "+values.DebounceMs+" ms",
@@ -85,15 +89,30 @@ public partial class MainWindow
         return string.Join("\n",lines);
     }
 
+    static SolidColorBrush Swatch(int rgb) => new(Color.FromRgb((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb));
+
+    int? ChooseColor(int rgb)
+    {
+        using var picker=new System.Windows.Forms.ColorDialog { FullOpen=true,
+            Color=System.Drawing.Color.FromArgb(255,(rgb>>16)&255,(rgb>>8)&255,rgb&255) };
+        confirming=true;
+        try { return picker.ShowDialog(events)==System.Windows.Forms.DialogResult.OK ? picker.Color.ToArgb()&0xffffff : null; }
+        finally { confirming=false; }
+    }
+
     FrameworkElement Sensitivity()
     {
-        var layout=Stack(Actions(Features.Dpi));
+        var palette=vm.Device.Readable.HasFlag(Features.DpiColors) ? Draft.DpiColors ?? vm.Device.Settings?.DpiColors : null;
+        var layout=Stack(Actions(Features.Dpi | (palette!=null ? Features.DpiColors : Features.None)));
         var active=Draft.ActiveStage;
         var stages=Strip(Draft.Stages.Select((dpi,i)=>
         {
             var color=i==active?"Accent":"Ink";
-            var b=Btn(Stack(Text(T("Ступень ","Stage ")+(i+1),12,i==active?"Accent":"Muted",false,4),
-                    Text(dpi.ToString(),21,color,true)),
+            var label=Stack(Text(T("Ступень ","Stage ")+(i+1),12,i==active?"Accent":"Muted",false,4),
+                    Text(dpi.ToString(),21,color,true));
+            if (palette!=null) label.Children.Add(new Border { Background=Swatch(palette[i]), Width=34, Height=4,
+                CornerRadius=new CornerRadius(2), Margin=new Thickness(0,7,0,0) });
+            var b=Btn(label,
                 ()=>vm.Edit(Draft with {ActiveStage=i}),i==active?"Selection":"Hover",pad:7);
             b.BorderBrush=B(i==active?"Accent":"Clear");
             return b;
@@ -113,6 +132,23 @@ public partial class MainWindow
         plus.IsEnabled=Draft.Stages.Length<6;
         minus.IsEnabled=Draft.Stages.Length>1;
         var group=Stack(Split(Text(T("Ступени DPI","DPI stages"),18,"Ink",true),Row(minus,plus)),Space(0,12),stages);
+        if (palette!=null)
+        {
+            group.Children.Add(Space(0,16));
+            var pick=Btn(Row(new Border { Width=17,Height=17,CornerRadius=new CornerRadius(9),Background=Swatch(palette[active]) },
+                Space(9),Text($"#{palette[active]:X6}",14,"Ink",true)),()=>
+            {
+                if (ChooseColor(palette[active]) is not int value) return;
+                int[] next=[..palette];
+                next[active]=value;
+                vm.Edit(Draft with { DpiColors=next });
+            });
+            pick.IsEnabled=vm.Device.Writable.HasFlag(Features.DpiColors);
+            applyColors=Btn(T("Только цвета","Colors only"),()=>ConfirmApply(Features.DpiColors));
+            applyColors.ToolTip=T("Записать палитру без изменения DPI","Apply the palette without changing DPI");
+            UpdateActions();
+            group.Children.Add(Split(Text(T($"Цвет индикатора · ступень {active+1}",$"Indicator color · stage {active+1}"),14,"Soft",true),Row(pick,Space(10),applyColors)));
+        }
         layout.Children.Add(Box(group,bottom:15));
         var title=Text(T("Чувствительность","Sensitivity"),17,"Ink",true);
         var split=Toggle("X / Y",Draft.YStages!=null,on=>vm.Edit(Draft with { YStages=on?[.. Draft.Stages]:null }));

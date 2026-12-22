@@ -20,7 +20,8 @@ public class MockTests
         var next = await demo.ApplyAsync(MouseSettings.Default, Features.Polling, default);
         Assert.Equal(1000, next.Settings!.PollingRate);
         Assert.Equal(800, next.Settings.Dpi);
-        Assert.Equal(Features.Dpi, SettingsMerge.Differences(next.Settings, MouseSettings.Default));
+        Assert.Equal(state.Settings.DpiColors,next.Settings.DpiColors);
+        Assert.Equal(Features.Dpi | Features.DpiColors, SettingsMerge.Differences(next.Settings, MouseSettings.Default));
     }
 
     [Fact]

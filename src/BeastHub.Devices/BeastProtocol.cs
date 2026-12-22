@@ -86,7 +86,21 @@ internal sealed class BeastProtocol(IHidTransport transport, Link link,
         var angle = await Flag(Field.AngleSnap);
         var hyper = await Flag(Field.Hyper);
 
-        Features readable = Features.All;
+        Features readable = Features.All & ~Features.DpiColors;
+        int[]? colors = null;
+        if (firmware == "1.0.2.7" && (link == Link.Wired || receiver == "1.0.2.7"))
+        {
+            // Optional profile field. A rejected or malformed palette must not
+            // hide the remaining device settings. Never infer default colors.
+            try
+            {
+                var rgb = await Get(Field.Colors);
+                colors = Enumerable.Range(0, 6).Select(i =>
+                    (rgb[8+i*3] << 16) | (rgb[9+i*3] << 8) | rgb[10+i*3]).ToArray();
+                readable |= Features.DpiColors;
+            }
+            catch (DeviceProblem e) when (e.Status == DeviceStatus.Error) { }
+        }
         string[] mappings = new string[5];
         for (int i = 0; i < 5; i++)
         {
@@ -98,7 +112,7 @@ internal sealed class BeastProtocol(IHidTransport transport, Link link,
         if ((await Exchange(Request.Read(Field.Profile)))[7] != profile)
             throw new DeviceProblem(DeviceStatus.Busy);
         var settings = new MouseSettings(x, active, polling, motion, delay, lod, ripple, angle, minutes,
-            hyper, readable.HasFlag(Features.Buttons) ? mappings : null, split ? y : null);
+            hyper, readable.HasFlag(Features.Buttons) ? mappings : null, split ? y : null, colors);
         try { ProfileValidator.Validate(settings); }
         catch (ArgumentException) { throw new DeviceProblem(DeviceStatus.Error); }
 
@@ -139,6 +153,8 @@ internal sealed class BeastProtocol(IHidTransport transport, Link link,
                 !(desired.YStages ?? desired.Stages).SequenceEqual(current.YStages ?? current.Stages)) Set(Field.Stages);
             if (!shrink && current.ActiveStage != desired.ActiveStage) Set(Field.ActiveStage);
         }
+        if (changes.HasFlag(Features.DpiColors) && desired.DpiColors is { } palette &&
+            !palette.SequenceEqual(current.DpiColors ?? [])) Set(Field.Colors);
         if (changes.HasFlag(Features.Polling) && current.PollingRate != desired.PollingRate) Set(Field.Polling);
         if (changes.HasFlag(Features.Debounce) && current.DebounceMs != desired.DebounceMs) Set(Field.Debounce);
         if (changes.HasFlag(Features.LiftOff) && current.LiftOffMm != desired.LiftOffMm) Set(Field.LiftOff);
@@ -209,6 +225,7 @@ internal sealed class BeastProtocol(IHidTransport transport, Link link,
         byte[] sent = request.Encode();
         return request.Field switch
         {
+            Field.Colors => result.AsSpan(8,18).SequenceEqual(sent.AsSpan(8,18)),
             Field.Stages => result[8] == sent[8] && result.AsSpan(9, 4 * sent[8]).SequenceEqual(sent.AsSpan(9, 4 * sent[8])),
             Field.Button => result.AsSpan(10, sent[11] + 2).SequenceEqual(sent.AsSpan(10, sent[11] + 2)),
             Field.Sleep => Word(result, 8) == Word(sent, 8) ||

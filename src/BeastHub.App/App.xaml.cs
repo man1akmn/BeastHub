@@ -25,14 +25,15 @@ public partial class App : Application
         {
             var demo = e.Args.Contains("--demo",StringComparer.OrdinalIgnoreCase);
             var startHidden = e.Args.Contains("--tray",StringComparer.OrdinalIgnoreCase);
+            var directory=PreviewData.Prepare(demo);
             services = new ServiceCollection()
                 .AddSingleton<IMouseDevice>(_=>demo ? new MockMouseDevice() : new BeastXMaxDevice())
-                .AddSingleton<ISettingsStorage>(_=>new JsonSettingsStorage(demo:demo))
+                .AddSingleton<ISettingsStorage>(_=>new JsonSettingsStorage(directory,demo))
                 .AddSingleton<IActiveApplicationService, ActiveApplicationService>()
                 .AddSingleton<IProfileService, ProfileService>()
                 .AddSingleton<LocalDiagnostics>()
                 .AddSingleton<HubViewModel>()
-                .AddSingleton<IMacroRepository>(_=>new MacroStorageService(demo:demo))
+                .AddSingleton<IMacroRepository>(_=>new MacroStorageService(directory,demo))
                 .AddSingleton<IMacroBindingService,MacroBindingService>()
                 .AddSingleton(TimeProvider.System)
                 .AddSingleton<IMacroRecorder,MacroRecorderService>()

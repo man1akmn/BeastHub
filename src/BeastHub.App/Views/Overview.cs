@@ -42,25 +42,32 @@ public partial class MainWindow
             Opacity=.23, Margin=new Thickness(10) };
         hero.Children.Add(grid);
         hero.Children.Add(new Viewbox { Child=chart, Stretch=Stretch.UniformToFill });
-        var art=MouseArt.Hero();
+        bool max=vm.Connected || vm.Demo || identity?.IsMax==true || vm.Device.Connection is Link.Wired or Link.Wireless;
+        FrameworkElement art=max?MouseArt.Hero():modelImage!=null?
+            new Image { Source=modelImage,Stretch=Stretch.Uniform }:MouseArt.Generic();
         art.Margin=new Thickness(40,24,20,18);
-        art.Opacity=vm.Connected?1:.56;
+        art.Opacity=vm.Connected||OtherMouse?1:.56;
+        if(!max) art.Margin=new Thickness(65,70,65,58);
         hero.Children.Add(art);
-        var title=Text("BEAST X MAX",33,"Ink",true);
+        var title=Text(max?"BEAST X MAX":identity?.Model??T("Мышь","Mouse"),max?33:22,"Ink",true);
+        title.MaxWidth=350;
+        title.TextWrapping=TextWrapping.NoWrap;
+        title.TextTrimming=TextTrimming.CharacterEllipsis;
+        title.ToolTip=title.Text;
         title.FontWeight=FontWeights.Black;
         title.FontStyle=FontStyles.Italic;
-        var id=Stack(Text("W L M O U S E",11,"Muted",true,1),title);
+        var id=Stack(Text(max?"W L M O U S E":identity?.Brand??"USB HID",11,"Muted",true,1),title);
         id.Margin=new Thickness(27,24,0,0);
         id.VerticalAlignment=VerticalAlignment.Top;
         id.HorizontalAlignment=HorizontalAlignment.Left;
         hero.Children.Add(id);
-        var badge=Box(Row(Dot(StatusColor),Space(8),Text(vm.Status,13,StatusColor,true)),10,vm.Connected?"Selection":"Hover",20);
+        var badge=Box(Row(Dot(StatusColor),Space(8),Text(DisplayStatus,13,StatusColor,true)),10,vm.Connected?"Selection":"Hover",20);
         badge.Padding=new Thickness(14,7,14,7);
         badge.Margin=new Thickness(0,24,24,0);
         badge.VerticalAlignment=VerticalAlignment.Top;
         badge.HorizontalAlignment=HorizontalAlignment.Right;
         hero.Children.Add(badge);
-        var conn=Row(Icon(vm.Device.Connection==Link.Wireless?"wifi":"Buttons",18,vm.Connected?"Accent":"Muted"),Space(8), Text(vm.Connection,13,"Soft"));
+        var conn=Row(Icon(vm.Device.Connection==Link.Wireless?"wifi":"Buttons",18,vm.Connected?"Accent":"Muted"),Space(8), Text(OtherMouse?"USB HID   ·   "+identity!.Id:vm.Connection,13,"Soft"));
         var firmware=Text(T("Прошивка  ","Firmware  ")+(vm.Device.Firmware??vm.Unknown),13,"Muted");
         FrameworkElement data=firmware;
         if (vm.Connected && vm.Device.Settings is { } actual)
@@ -71,11 +78,12 @@ public partial class MainWindow
             readout.Padding=new Thickness(5,2,0,2);
             data=readout;
         }
+        if(OtherMouse) data=lights!=null?LightingButton(lights):Text(T("Только распознавание","Identification only"),13,"Muted");
         var bottom=Split(conn,data);
         bottom.Margin=new Thickness(27,0,27,21);
         bottom.VerticalAlignment=VerticalAlignment.Bottom;
         hero.Children.Add(bottom);
-        if (!vm.Connected)
+        if (!vm.Connected && !OtherMouse)
         {
             var wait=Box(Stack(Text(vm.Hint,15,"Ink",true,12),Primary(vm.Busy ? T("Чтение…","Reading…") : T("Проверить подключение","Check connection"),()=>_ = RefreshDevice())),20,"Side");
             wait.MaxWidth=370;
@@ -93,6 +101,15 @@ public partial class MainWindow
             Metric("Sensitivity",T("Чувствительность","Sensitivity"),dpi,"DPI",Section.Sensitivity),
             Metric("wave",T("Частота опроса","Polling rate"),rate,vm.Hz,Section.Performance)
         ],16);
+        if(OtherMouse)
+        {
+            var info=Box(Stack(Text(T("Возможности устройства","Device support"),16,"Ink",true,8),
+                Text(T("DPI, частота и кнопки недоступны для этой модели. Запись настроек отключена.",
+                    "DPI, polling and button controls are unavailable for this model. Settings writes are disabled."),14,"Soft")));
+            Grid.SetRow(info,1);
+            layout.Children.Add(info);
+            return layout;
+        }
         Grid.SetRow(cards,1);
         layout.Children.Add(cards);
         return layout;

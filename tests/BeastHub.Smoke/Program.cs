@@ -61,6 +61,30 @@ internal class Program
                     if(!test) throw new Exception(name);
                     Console.WriteLine("OK "+name);
                 }
+                var library=new DeviceArtwork(Path.Combine(data,"art"));
+                var mini=MouseCatalog.Identify("VID_36A7&PID_A885")!;
+                Check(await library.Load(mini,false,default)==null,"Artwork offline fallback");
+                Check(await library.Load(mini with { Artwork="../escape" },true,default)==null,"Reject invalid artwork path");
+                vm.Navigate(Section.Sensitivity);
+                root.UpdateLayout();
+                Check(Elements<TextBlock>(root).Any(t=>t.Text=="#458CFF"),"DPI indicator color in editor");
+                if(args.Contains("--online"))
+                {
+                    foreach(var model in new[]{ mini,MouseCatalog.Identify("VID_046D&PID_0000","","PRO X2 SUPERSTRIKE")!,
+                        MouseCatalog.Identify("VID_046D&PID_0000","","PRO X SUPERLIGHT 2")! })
+                    {
+                        var timer=System.Diagnostics.Stopwatch.StartNew();
+                        var bitmap=await Task.Run(()=>library.Load(model,true,default));
+                        Check(bitmap!=null && bitmap.IsFrozen,"Online artwork "+model.Model);
+                        var first=timer.Elapsed.TotalMilliseconds;
+                        timer.Restart();
+                        var cached=await library.Load(model,false,default);
+                        Console.WriteLine($"Artwork {model.Model} first={first:F2}ms cached={timer.Elapsed.TotalMilliseconds:F2}ms");
+                        Check(cached!=null && cached.PixelWidth==bitmap!.PixelWidth,"Cached "+model.Model);
+                    }
+                    var devices=MouseCatalog.Discover(MacroTriggerService.ConnectedMousePaths());
+                    foreach(var item in devices) Console.WriteLine($"Mouse {item.Id} {item.Brand} {item.Model}");
+                }
                 await MacroIntegration.Run(Check);
                 vm.Navigate(Section.Macros);
                 Click("+  Создать");

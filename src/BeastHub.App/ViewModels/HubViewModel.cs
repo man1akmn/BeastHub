@@ -210,7 +210,8 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
     }
 
     public Features Changes(Features mask) => Device.Settings == null ? Features.None :
-        SettingsMerge.Differences(Device.Settings, Draft) & mask;
+        SettingsMerge.Differences(Device.Settings, Draft) & mask &
+        (Draft.DpiColors == null ? ~Features.DpiColors : Features.All);
 
     public bool Allowed(Features changes) => Connected && changes != Features.None &&
         (Device.Readable & Device.Writable & changes) == changes &&

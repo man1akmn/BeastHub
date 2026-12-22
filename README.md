@@ -1,8 +1,14 @@
-# Beast Hub
+# Beast Hub 0.3.0 · preview
 
-**Windows desktop software for the WLMOUSE Beast X Max** · [Русская версия](README.ru.md) · [Download v0.2.0](https://github.com/man1akmn/BeastHub/releases/tag/v0.2.0)
+[Device support](docs/DEVICES.md) · [Performance measurements](docs/PERFORMANCE.md) · [Test results](docs/TESTING.md)
 
-Configure sensitivity, switch mouse settings when a game opens and edit input macros from one desktop app. Beast Hub runs offline and stores profiles locally. The self-contained Windows x64 build includes the .NET runtime.
+This branch adds mouse recognition, cached artwork, RGB control for compatible Windows LampArray zones and six DPI indicator colors on Beast X Max. Select **Sensitivity → color → Colors only** to update the palette without changing sensitivity. The preview copies profiles and macros to its own data folder on first use.
+
+![DPI indicator color control](assets/Sensitivity.png)
+
+**Windows desktop software for the WLMOUSE Beast X Max** · [Русская версия](README.ru.md) · [Previous release v0.2.0](https://github.com/man1akmn/BeastHub/releases/tag/v0.2.0)
+
+Configure sensitivity, switch mouse settings when a game opens and edit input macros from one desktop app. Profiles stay local. Optional artwork downloads contact manufacturer catalogs. The self-contained Windows x64 build includes the .NET runtime.
 
 ![Beast Hub dashboard showing the mouse, battery, DPI and polling rate in demo mode](assets/Overview.png)
 
@@ -40,7 +46,7 @@ For a real device, exit the demo from the tray, connect the Beast Max 8K receive
 
 ## Verification and limits
 
-The v0.2.0 test run passed **150 xUnit tests** and **36 UI and integration checks**. On one Beast X Max with an 8K receiver and firmware 1.0.2.7, testing confirmed reads and reversible changes to DPI and polling rate. Physical macro triggers, real input delivery and disconnect behavior still require manual validation. The 1K mini receiver is unsupported.
+The 0.3.0 test run passed **165 xUnit tests** and **45 UI, integration and artwork checks**. On one Beast X Max with an 8K receiver and firmware 1.0.2.7, testing confirmed reads and reversible changes to DPI and polling rate. Physical macro triggers, real input delivery and disconnect behavior still require manual validation. The 1K mini receiver is unsupported.
 
 The ZIP and per-user MSI are unsigned preview builds. Check the SHA-256 sums in the release before installation. Some games restrict automation. Review their rules before using macros.
 

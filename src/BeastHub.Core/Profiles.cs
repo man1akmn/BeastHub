@@ -14,7 +14,8 @@ public sealed record AppState(
     int BatteryThreshold = 20,
     bool MinimizeToTray = false,
     bool StartWithWindows = false,
-    int SchemaVersion = 1)
+    int SchemaVersion = 1,
+    bool OnlineArtwork = true)
 {
     [JsonIgnore]
     public GameProfile Active => Profiles.First(p => p.Id == ActiveId);
@@ -71,6 +72,8 @@ public static class ProfileValidator
     {
         ArgumentNullException.ThrowIfNull(settings);
         static bool InvalidDpi(int value) => value is < 50 or > 30000 || value % 50 != 0;
+        if (settings.DpiColors is { } colors && (colors.Length != 6 || colors.Any(c => c is < 0 or > 0xFFFFFF)))
+            throw new ArgumentException("Expected six RGB values.");
         if (settings.Stages is not { Length: >= 1 and <= 6 } || settings.Stages.Any(InvalidDpi) ||
             settings.ActiveStage < 0 || settings.ActiveStage >= settings.Stages.Length ||
             settings.YStages is { } y && (y.Length != settings.Stages.Length || y.Any(InvalidDpi)))

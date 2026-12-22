@@ -31,6 +31,13 @@ public sealed class MacroTriggerService : IDisposable
     public MacroTriggerService() : this(new WindowsTriggerNative()) { }
     internal MacroTriggerService(IMacroTriggerNative native) => this.native = native;
 
+    public static string[] ConnectedMousePaths()
+    {
+        var reader = new WindowsTriggerNative();
+        return reader.MouseHandles().Select(reader.DeviceName).OfType<string>()
+            .Where(s=>s.StartsWith(@"\\?\HID#",StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
     public bool SetHotkey(nint hwnd, string shortcut)
     {
         if (disposed || hwnd == 0 || !MacroValidator.TryParseShortcut(shortcut, out var withShift, out var key))

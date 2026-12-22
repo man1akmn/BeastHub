@@ -6,7 +6,7 @@ namespace BeastHub.Devices;
 internal enum Field
 {
     Firmware, ReceiverFirmware, Battery, Profile, Polling, Stages, ActiveStage, Axes,
-    Debounce, Sleep, LiftOff, AngleSnap, MotionSync, Ripple, Hyper, Button
+    Debounce, Sleep, LiftOff, AngleSnap, MotionSync, Ripple, Hyper, Button, Colors
 }
 
 // The only construction paths are a named read or a validated setting.
@@ -20,7 +20,7 @@ internal sealed class Request
     internal int DelayMs => Field switch
     {
         Field.Firmware => 200,
-        Field.ReceiverFirmware or Field.Battery or Field.Stages => 100,
+        Field.ReceiverFirmware or Field.Battery or Field.Stages or Field.Colors => 100,
         _ => 40
     };
 
@@ -42,6 +42,7 @@ internal sealed class Request
             Field.Sleep => (0, 0x87, 3),
             Field.Debounce => (0, 0x88, 2),
             Field.Polling => (1, 0x80, 2),
+            Field.Colors => (2, 0x81, 19),
             Field.Stages => (1, 0x81, write ? 26 : 10),
             Field.ActiveStage => (1, 0x82, 2),
             Field.AngleSnap => (1, 0x84, 2),
@@ -83,6 +84,8 @@ internal sealed class Request
                 2000 => 32, 4000 => 64, 8000 => 128,
                 _ => throw new DeviceProblem(DeviceStatus.Unsupported)
             }],
+            Field.Colors when settings.DpiColors is { } colors => colors.SelectMany(c =>
+                new byte[] { (byte)(c >> 16), (byte)(c >> 8), (byte)c }).ToArray(),
             Field.Stages => Stages(settings),
             Field.ActiveStage => [(byte)(settings.ActiveStage + 1)],
             Field.Axes => [Convert.ToByte(settings.YStages != null)],

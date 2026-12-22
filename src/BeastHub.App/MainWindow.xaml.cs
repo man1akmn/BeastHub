@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     int[] visibleRates = [];
     int buttonIndex;
     string T(string ru,string en) => vm.T(ru,en);
-    string StatusColor => vm.Connected ? "Accent" : "Warning";
+    string StatusColor => vm.Connected || OtherMouse ? "Accent" : "Warning";
 
     public MainWindow(HubViewModel hub, MacrosViewModel macros, bool deferView=false)
     {
@@ -70,6 +70,8 @@ public partial class MainWindow : Window
         };
         Closed += (_,_) =>
         {
+            discovery?.Cancel();
+            discovery?.Dispose();
             timer.Stop();
             macros.Dispose();
             events.DestroyHandle();
@@ -137,6 +139,7 @@ public partial class MainWindow : Window
         lastRead=Environment.TickCount64;
         nextRead = lastRead+45000;
         await vm.Refresh();
+        if(!vm.Demo) _=DiscoverModels();
         if (vm.Device.Status is DeviceStatus.Sleeping or DeviceStatus.Timeout)
             nextRead = Math.Min(nextRead,Environment.TickCount64+10000);
     }
@@ -230,11 +233,12 @@ public partial class MainWindow : Window
         return tab;
     }
 
+    bool paletteAvailable;
     Section? rendered;
     void Render(bool full)
     {
         Title="Beast Hub"+(vm.Demo?"  •  DEMO MODE":"");
-        tray.Text=(vm.Demo?"DEMO MODE • ":"")+"Beast Hub • "+vm.Status+(vm.Device.Battery is int b ? $" • {b}%" : "");
+        tray.Text=(vm.Demo?"DEMO MODE • ":"")+"Beast Hub • "+DisplayStatus+(vm.Device.Battery is int b ? $" • {b}%" : "");
         if (!IsVisible) return;
         var changed = rendered != vm.Page;
         if(changed)Dismiss(null,null);
@@ -247,7 +251,7 @@ public partial class MainWindow : Window
         Foot.Children.Clear();
         Foot.Children.Add(Tab(Section.Settings));
         Foot.Children.Add(new Border { Background=B("Line"),Height=1,Margin=new Thickness(10,11,10,19) });
-        var status=Stack(Row(Dot(StatusColor),Space(9),Text(vm.Status,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.2.0",12,"Muted"));
+        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.3.0",12,"Muted"));
         status.Margin=new Thickness(13,0,0,6);
         Foot.Children.Add(status);
         HeaderActions.Children.Clear();
@@ -262,6 +266,9 @@ public partial class MainWindow : Window
         HeaderActions.Children.Add(Btn(Row(Icon("game",20,"Accent"),Space(10),name,Space(16),Icon("right",15)),
             ()=>vm.Navigate(Section.Profiles),"Panel"));
         Body.IsEnabled=!vm.Writing && !macros.Busy;
+        var hasPalette=vm.Device.Readable.HasFlag(Features.DpiColors);
+        if (paletteAvailable!=hasPalette && vm.Page==Section.Sensitivity) full=true;
+        paletteAvailable=hasPalette;
         if (vm.Page==Section.Performance && !visibleRates.SequenceEqual(vm.Device.Rates??[]))
         {
             visibleRates = vm.Device.Rates??[];
@@ -269,6 +276,8 @@ public partial class MainWindow : Window
         }
         if (!full && vm.Page!=Section.Overview) { if(vm.Page!=Section.Macros) UpdateActions(); return; }
         if (vm.Page == Section.Overview) Body.Content=Overview();
+        else if (OtherMouse && vm.Page is Section.Sensitivity or Section.Buttons or Section.Performance)
+            Body.Content=UnsupportedPage();
         else if (vm.Page == Section.Macros) Body.Content=new MacrosView(macros,this);
         else
         {

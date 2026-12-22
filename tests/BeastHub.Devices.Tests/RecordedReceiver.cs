@@ -9,6 +9,8 @@ internal sealed class RecordedReceiver : IDeviceDiscoveryService, IHidTransport
 {
     internal readonly Dictionary<string, string> Captures = new()
     {
+        // Synthetic six-slot palette for protocol tests.
+        ["0213028101"] = "00A1000213028101FF00000000FF00FF00FF00FFFFFF00FFFFFF",
         ["02020083"] = "00A100020200830037",
         ["02100081"] = "00A1000206008101000207A881",
         ["00100081"] = "00A1000010008101000207",

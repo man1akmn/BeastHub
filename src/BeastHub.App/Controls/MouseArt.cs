@@ -118,6 +118,19 @@ internal static class MouseArt
         return view;
     }
 
+    public static Viewbox Generic()
+    {
+        var canvas=new Canvas { Width=240,Height=440 };
+        canvas.Children.Add(new Path { Data=Geometry.Parse("M120 8 C28 8 15 94 15 221 C15 363 38 430 120 430 C202 430 225 363 225 221 C225 94 212 8 120 8 Z"),
+            Fill=Metal(20,"404751","6B737C","2D333B"),Stroke=Color("929CA5"),StrokeThickness=2 });
+        canvas.Children.Add(new Path { Data=Geometry.Parse("M120 8 V170 M16 164 Q120 182 224 164"),
+            Stroke=Color("1C2025"),StrokeThickness=5 });
+        var wheel=new Rectangle { Width=29,Height=72,RadiusX=14,RadiusY=14, Fill=Color("24282F"),Stroke=Color("939CA6") };
+        Canvas.SetLeft(wheel,105); Canvas.SetTop(wheel,62);
+        canvas.Children.Add(wheel);
+        return new Viewbox { Child=canvas };
+    }
+
     public static Viewbox Hero()
     {
         var arena = new Canvas { Width = 640, Height = 410, IsHitTestVisible = false };

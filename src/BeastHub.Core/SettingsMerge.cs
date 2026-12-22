@@ -18,12 +18,14 @@ public static class SettingsMerge
             Has(Features.Sleep) ? desired.SleepMinutes : baseline.SleepMinutes,
             Has(Features.HighPerformance) ? desired.HighPerformance : baseline.HighPerformance,
             Has(Features.Buttons) ? desired.Buttons : baseline.Buttons,
-            Has(Features.Dpi) ? desired.YStages : baseline.YStages);
+            Has(Features.Dpi) ? desired.YStages : baseline.YStages,
+            Has(Features.DpiColors) ? desired.DpiColors ?? baseline.DpiColors : baseline.DpiColors);
     }
 
     public static Features Differences(MouseSettings a, MouseSettings b)
     {
         Features changes = Features.None;
+        if (!(a.DpiColors ?? []).SequenceEqual(b.DpiColors ?? [])) changes |= Features.DpiColors;
         if (a.ActiveStage != b.ActiveStage || (a.YStages == null) != (b.YStages == null) || !a.Stages.SequenceEqual(b.Stages) ||
             !(a.YStages ?? a.Stages).SequenceEqual(b.YStages ?? b.Stages)) changes |= Features.Dpi;
         if (a.PollingRate != b.PollingRate) changes |= Features.Polling;

@@ -5,7 +5,8 @@ namespace BeastHub.Devices;
 /// <summary>In-memory device with no dependency on a transport or discovery service.</summary>
 public sealed class MockMouseDevice : IMouseDevice
 {
-    private MouseSettings _settings = AppState.Create(true).Active.Settings;
+    private MouseSettings _settings = AppState.Create(true).Active.Settings with
+        { DpiColors = [0xff4040,0x458cff,0x47df90,0xfd55ce,0xffd340,0xffffff] };
     private readonly object _gate = new();
     private bool _disposed;
 
