@@ -1,4 +1,3 @@
-using Microsoft.Win32;
 using static BeastHub.App.UI;
 using static BeastHub.App.MacroDialogs;
 
@@ -10,8 +9,8 @@ internal sealed class MacrosView : Grid
     readonly Window owner;
     MacroEditorViewModel Editor=>vm.Editor;
     string T(string ru,string en)=>vm.T(ru,en);
-    bool Confirm(string message)=>MessageBox.Show(owner,message,"Beast Hub",MessageBoxButton.YesNo,
-        MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+    bool Confirm(string message)=>HubDialog.Show(owner,T("Макросы","Macros"),Text(message,15,"Soft"),
+        T("Продолжить","Continue"),T("Отмена","Cancel"));
     bool Leave()=>!Editor.Dirty || Confirm(T("Отменить несохранённые правки макроса?","Discard unsaved macro changes?"));
 
     public MacrosView(MacrosViewModel vm,Window owner)
@@ -93,14 +92,12 @@ internal sealed class MacrosView : Grid
         var import=Btn(T("Импорт","Import"),async()=>
         {
             if(!Leave())return;
-            var dialog=new OpenFileDialog{Filter="JSON (*.json)|*.json"};
-            if(dialog.ShowDialog(owner)==true)await vm.Import(dialog.FileName);
+            if(HubFiles.Select(owner,T) is string path)await vm.Import(path);
         },"Hover","Soft",6);
         var export=Btn(T("Экспорт","Export"),async()=>
         {
             if(Editor.Dirty){vm.Error("Сначала сохраните макрос.","Save the macro first.");return;}
-            var dialog=new SaveFileDialog { Filter="JSON (*.json)|*.json", FileName="BeastHub-macro.json" };
-            if(dialog.ShowDialog(owner)==true)await vm.Export(dialog.FileName);
+            if(HubFiles.Select(owner,T,saveAs:"BeastHub-macro.json") is string path)await vm.Export(path);
         },"Hover","Soft",6);
         duplicate.IsEnabled=delete.IsEnabled=rename.IsEnabled=export.IsEnabled=Editor.Source!=null;
         var bottom=Stack(Strip([rename,duplicate,delete],1),Space(0,6),import,Space(0,5),export);

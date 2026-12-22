@@ -50,13 +50,13 @@ public partial class MainWindow
         return result;
     }
 
-    async void ConfirmApply(Features mask)
+    async void ConfirmApply(Features mask,bool fromTray=false)
     {
         var changes=vm.Changes(mask);
         var draft=Draft;
         var device=vm.Device;
-        if (vm.Demo || Ask(T("Записать изменения на мышь? Будет создана резервная копия. Профиль на компьютере сохраняется отдельно.",
-            "Write changes to your mouse? A backup will be created. Save the local profile separately.")+"\n\n"+Summary(changes,draft)))
+        if (!vm.Allowed(changes) || device.Settings is not {} actual) return;
+        if ((!fromTray && !NeedsConfirmation(changes)) || Review(changes,actual,draft))
         {
             if (!ReferenceEquals(draft,Draft) || !ReferenceEquals(device,vm.Device)) return;
             await vm.Apply(mask);
@@ -93,10 +93,8 @@ public partial class MainWindow
 
     int? ChooseColor(int rgb)
     {
-        using var picker=new System.Windows.Forms.ColorDialog { FullOpen=true,
-            Color=System.Drawing.Color.FromArgb(255,(rgb>>16)&255,(rgb>>8)&255,rgb&255) };
         confirming=true;
-        try { return picker.ShowDialog(events)==System.Windows.Forms.DialogResult.OK ? picker.Color.ToArgb()&0xffffff : null; }
+        try { return HubDialog.Pick(this,rgb,T); }
         finally { confirming=false; }
     }
 

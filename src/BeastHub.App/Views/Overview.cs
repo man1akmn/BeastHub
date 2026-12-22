@@ -73,7 +73,7 @@ public partial class MainWindow
         if (vm.Connected && vm.Device.Settings is { } actual)
         {
             var readout=Btn(Row(firmware,Space(10),Icon("right",14,"Muted")),()=>
-                MessageBox.Show(this,Summary(vm.Device.Readable,actual),T("Считано с мыши","Device readout")),"Clear",pad:5);
+                HubDialog.Info(this,Summary(vm.Device.Readable,actual),T("Считано с мыши","Device readout")),"Clear",pad:5);
             readout.ToolTip=T("Все считанные параметры","All device settings");
             readout.Padding=new Thickness(5,2,0,2);
             data=readout;

@@ -85,6 +85,42 @@ internal class Program
                     var devices=MouseCatalog.Discover(MacroTriggerService.ConnectedMousePaths());
                     foreach(var item in devices) Console.WriteLine($"Mouse {item.Id} {item.Brand} {item.Model}");
                 }
+                Check(!MainWindow.NeedsConfirmation(Features.Dpi),"DPI applies on click");
+                Check(MainWindow.NeedsConfirmation(Features.Dpi|Features.Polling) &&
+                    MainWindow.NeedsConfirmation(Features.DpiColors),"Mixed changes and palette require review");
+                var before=vm.Device.Settings!.Copy();
+                var after=before.Copy() with { PollingRate=1000,MotionSync=!before.MotionSync };
+                after.Stages[1]=1200;
+                var diff=SettingsMerge.Differences(before,after);
+                var rows=window.ChangeRows(diff,before,after).ToArray();
+                Check(rows.Length==3 && rows[0].Before=="800 DPI" && rows[0].After=="1200 DPI","Only changed values in review");
+                void CaptureDialog(string file,string? accept=null)
+                {
+                    window.Dispatcher.InvokeAsync(()=>
+                    {
+                        var modal=window.OwnedWindows.OfType<Window>().Single(w=>w.IsVisible);
+                        var card=(FrameworkElement)modal.Content;
+                        card.UpdateLayout();
+                        var bitmap=new RenderTargetBitmap((int)card.ActualWidth,(int)card.ActualHeight,96,96,PixelFormats.Pbgra32);
+                        bitmap.Render(card);
+                        var encoder=new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                        using var stream=File.Create(Path.Combine(path,file+".png"));
+                        encoder.Save(stream);
+                        if(accept==null) modal.Close();
+                        else Elements<Button>(card).Single(b=>b.Content as string==accept).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    },DispatcherPriority.ApplicationIdle);
+                }
+                CaptureDialog("Review");
+                Check(!window.Review(diff,before,after),"Dismiss review");
+                CaptureDialog("Review","Применить");
+                Check(window.Review(diff,before,after),"Accept review");
+                CaptureDialog("Picker","Готово");
+                Check(HubDialog.Pick(window,0xff8000,vm.T)==0xff8000,"Color selection");
+                CaptureDialog("File");
+                Check(HubFiles.Select(window,vm.T,saveAs:"example.json")==null,"Cancel file export");
+                CaptureDialog("Action");
+                Check(MacroDialogs.Edit(window,macros)==null,"Cancel macro action");
                 await MacroIntegration.Run(Check);
                 vm.Navigate(Section.Macros);
                 Click("+  Создать");

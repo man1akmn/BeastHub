@@ -52,8 +52,9 @@ public partial class App : Application
         catch (Exception ex)
         {
             new LocalDiagnostics().Log("startup.failed",ex);
-            MessageBox.Show("Не удалось запустить Beast Hub. Проверьте доступ и версию файлов в %LocalAppData%\\BeastHub.\nBeast Hub could not start. Check local storage access and file versions.",
-                "Beast Hub",MessageBoxButton.OK,MessageBoxImage.Error);
+            Resources.Source ??= new Uri("pack://application:,,,/BeastHub;component/Themes/Graphite.xaml");
+            HubDialog.Info(null,"Не удалось запустить Beast Hub. Проверьте доступ и версию файлов в %LocalAppData%\\BeastHub.\nBeast Hub could not start. Check local storage access and file versions.",
+                "Beast Hub");
             Shutdown(1);
         }
     }

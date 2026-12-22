@@ -1,5 +1,4 @@
 using static BeastHub.App.UI;
-using Microsoft.Win32;
 
 namespace BeastHub.App;
 
@@ -15,8 +14,7 @@ public partial class MainWindow
         var add=Primary(T("+   Создать","+   New profile"),()=>EditName(""));
         var import=Btn(T("Импорт","Import"),()=>
         {
-            var dialog=new OpenFileDialog { Filter="Beast Hub (*.json)|*.json" };
-            if(dialog.ShowDialog(this)==true) vm.Guard(()=>vm.Import(dialog.FileName));
+            if(HubFiles.Select(this,T) is string path) vm.Guard(()=>vm.Import(path));
         });
         panel.Children.Add(Split(Text(T("Мои профили","My profiles"),19,"Ink",true),Row(import,Space(10),add)));
         panel.Children.Add(Space(0,14));
@@ -42,8 +40,7 @@ public partial class MainWindow
             void Update(GameProfile next)=>vm.Guard(()=>vm.Commit(ps.Update(state,next)));
             void LinkApp()
             {
-                var dialog=new OpenFileDialog { Filter="Windows (*.exe)|*.exe" };
-                if (dialog.ShowDialog(this)==true) Update(p with { Executable=dialog.FileName });
+                if(HubFiles.Select(this,T,".exe") is string path) Update(p with { Executable=path });
             }
             var name=Text(p.Name,18,active?"Accent":"Ink",true,4);
             var sub=Text($"{p.Settings.Dpi} DPI     /     {p.Settings.PollingRate} {vm.Hz}"+
@@ -77,10 +74,9 @@ public partial class MainWindow
 
     void ExportFile(string name,Action<string> export)
     {
-        var dialog=new SaveFileDialog { Filter="JSON (*.json)|*.json",FileName=name,OverwritePrompt=true };
-        if(dialog.ShowDialog(this)==true) vm.Guard(()=>
+        if(HubFiles.Select(this,T,saveAs:name) is string path) vm.Guard(()=>
         {
-            export(dialog.FileName);
+            export(path);
             vm.Message(T("Экспорт завершён","Export complete"));
         });
     }
@@ -116,8 +112,8 @@ public partial class MainWindow
                 Setting(T("Низкий заряд","Low battery"),T("Порог предупреждения в процентах","Battery warning threshold"),
                     Stepper(s.BatteryThreshold,1,100,x=>Set(s with {BatteryThreshold=x}),"%"),s.Notifications)),
             Group(T("О программе","About"),
-                Setting("Beast Hub   •   0.3.0",T("Независимый проект. Лицензия MIT.","Independent project. MIT license."),
-                    Btn(T("Лицензии","Licenses"),()=>MessageBox.Show(this,
+                Setting("Beast Hub   •   0.3.1",T("Независимый проект. Лицензия MIT.","Independent project. MIT license."),
+                    Btn(T("Лицензии","Licenses"),()=>HubDialog.Info(this,
                         "Beast Hub  •  MIT\n.NET / WPF  •  MIT\nCommunityToolkit.Mvvm  •  MIT\nMicrosoft.Extensions.DependencyInjection  •  MIT\nHidSharp  •  Apache 2.0\n\nTHIRD_PARTY_NOTICES.md  /  docs\\licenses","Beast Hub"))),
                 Setting(T("Диагностика","Diagnostics"),T("Версии и события без путей и содержимого профилей","Versions and events, excluding paths and profile data"),
                     Btn(T("Экспорт JSON","Export JSON"),()=>ExportFile("BeastHub-diagnostics.json",vm.Diagnostics))),

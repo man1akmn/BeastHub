@@ -1,4 +1,6 @@
-# Beast Hub 0.3.0 · preview
+# Beast Hub 0.3.1 · preview
+
+![Review mouse settings](assets/Apply.png)
 
 [Device support](docs/DEVICES.md) · [Performance measurements](docs/PERFORMANCE.md) · [Test results](docs/TESTING.md)
 
@@ -22,7 +24,7 @@ Extract the portable ZIP, open PowerShell in the extracted folder and run the fo
 
 Open **Sensitivity**, change a DPI stage and switch profiles. Demo mode uses a simulated device and separate settings. It makes no HID writes. Macro testing can still send real input to Windows. Use an empty text document and press **Ctrl+Shift+F11** to stop playback.
 
-For a real device, exit the demo from the tray, connect the Beast Max 8K receiver, close other mouse configuration tools and launch BeastHub.exe normally. **Save profile** stores a local copy. **Apply** requests confirmation before writing the selected settings to the mouse.
+For a real device, exit the demo from the tray, connect the Beast Max 8K receiver, close other mouse configuration tools and launch BeastHub.exe normally. **Save profile** stores a local copy. **Apply** writes DPI-only edits immediately. Other manual changes open a review showing just the changed values. Selecting a profile from the tray still requires review before writing.
 
 ## What the app handles
 

@@ -40,12 +40,7 @@ internal static class MacroDialogs
         return b;
     }
 
-    static Window Dialog(Window owner,string title,double width)=>new()
-    {
-        Title=title, Owner=owner, WindowStartupLocation=WindowStartupLocation.CenterOwner,
-        SizeToContent=SizeToContent.Height, Width=width, ShowInTaskbar=false, ResizeMode=ResizeMode.NoResize,
-        Style=(Style)Application.Current.FindResource(typeof(Window))
-    };
+    static Window Dialog(Window owner,string title,double width)=>HubDialog.Create(owner,title,width);
 
     internal static MacroAction? Edit(Window owner,MacrosViewModel vm,MacroAction? initial=null,bool uniform=false)
     {
@@ -150,7 +145,7 @@ internal static class MacroDialogs
         root.Children.Add(error);
         root.Children.Add(Space(0,20));
         root.Children.Add(Strip([Btn(T("Отмена","Cancel"),dialog.Close),Primary(T("Готово","Done"),Submit)]));
-        dialog.Content=Box(root,24);
+        HubDialog.Frame(dialog,root);
         dialog.ShowDialog();
         return result;
     }
@@ -180,7 +175,7 @@ internal static class MacroDialogs
             dialog.DialogResult=true;
         }
         var stop=Btn(T("Остановить запись","Stop recording"),End,"Error","Base");
-        dialog.Content=Box(Stack(Split(indicator,counter),Space(0,12),warning,pad,stop),24);
+        HubDialog.Frame(dialog,Stack(Split(indicator,counter),Space(0,12),warning,pad,stop));
         void Counter()=>counter.Text=recorder.Count+" / "+(MacroValidator.MaxActions-vm.Editor.Count);
         bool Input(MacroAction action)
         {

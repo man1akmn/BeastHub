@@ -174,7 +174,7 @@ public partial class MainWindow : Window
                 {
                     Restore();
                     vm.Navigate(Section.Profiles);
-                    if (vm.Allowed(vm.Changes(Features.All))) ConfirmApply(Features.All);
+                    if (vm.Allowed(vm.Changes(Features.All))) ConfirmApply(Features.All,fromTray:true);
                 }
             });
             profiles.DropDownItems.Add(entry);
@@ -214,7 +214,7 @@ public partial class MainWindow : Window
     bool Ask(string text)
     {
         confirming=true;
-        try { return MessageBox.Show(this,text,"Beast Hub",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes; }
+        try { return HubDialog.Show(this,T("Подтверждение","Confirm"),Text(text,15,"Soft"),T("Продолжить","Continue"),T("Отмена","Cancel")); }
         finally { confirming=false; }
     }
 
@@ -251,7 +251,7 @@ public partial class MainWindow : Window
         Foot.Children.Clear();
         Foot.Children.Add(Tab(Section.Settings));
         Foot.Children.Add(new Border { Background=B("Line"),Height=1,Margin=new Thickness(10,11,10,19) });
-        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.3.0",12,"Muted"));
+        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.3.1",12,"Muted"));
         status.Margin=new Thickness(13,0,0,6);
         Foot.Children.Add(status);
         HeaderActions.Children.Clear();
