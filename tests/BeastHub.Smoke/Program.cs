@@ -125,11 +125,17 @@ internal class Program
                 vm.Edit(local with {Stages=[400,950],ActiveStage=1,PollingRate=500});
                 vm.Navigate(Section.Overview);
                 Click("Обзор · Чувствительность");
-                Check(vm.Page==Section.Sensitivity && vm.LiveDpi?.Dpi==800 && vm.PendingDpi &&
+                Check(vm.Page==Section.Sensitivity && vm.LiveDpi?.Dpi==800 &&
                     Elements<TextBox>(root).Single().Text=="800","Overview shows device DPI despite draft");
                 Check(vm.Draft.Dpi==950 && vm.Draft.PollingRate==500,"Preview preserves unsaved settings");
-                Click("Вернуться к правкам");
-                Check(Elements<TextBox>(root).Single().Text=="950","Return to unsaved DPI");
+                Check(Elements<TextBox>(root).Single().IsEnabled && Elements<TextBlock>(root).Any(t=>t.Text=="DPI 2"),"Live DPI remains editable");
+                Elements<TextBox>(root).Single().Text="1050";
+                Check(vm.Draft.Dpi==1050 && vm.Draft.PollingRate==500,"Edit live value without losing other settings");
+                vm.Navigate(Section.Performance);
+                Click("Чувствительность");
+                Check(Elements<TextBox>(root).Single().Text=="800" && vm.LiveDpi?.ActiveStage==1,"Sidebar reopens hardware DPI");
+                Click("Чувствительность");
+                Check(Elements<TextBox>(root).Single().IsEnabled && vm.LiveDpi?.Dpi==800,"Repeated entry keeps active hardware value");
                 vm.Edit(local);
                 var hardware=before with { Stages=[400,800,800,1250,3200,6400], ActiveStage=3,
                     YStages=[400,800,800,1350,3200,6400] };

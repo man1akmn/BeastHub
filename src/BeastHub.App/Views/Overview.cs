@@ -6,6 +6,12 @@ namespace BeastHub.App;
 
 public partial class MainWindow
 {
+    void OpenSensitivity()
+    {
+        vm.Navigate(Section.Sensitivity);
+        if(!vm.Demo && !vm.Busy) _=RefreshDevice();
+    }
+
     FrameworkElement Overview()
     {
         var layout = new Grid();
@@ -136,8 +142,7 @@ public partial class MainWindow
         var card=Btn(g,()=>
         {
             if(target!=Section.Sensitivity) { vm.Navigate(target.Value); return; }
-            vm.OpenCurrentDpi();
-            if(!vm.Demo && !vm.Busy) _=RefreshDevice();
+            OpenSensitivity();
         },"Panel");
         System.Windows.Automation.AutomationProperties.SetName(card,T("Обзор · ","Overview · ")+title);
         card.VerticalAlignment=VerticalAlignment.Stretch;

@@ -79,9 +79,6 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
 
     bool followDpi;
     public MouseSettings? LiveDpi { get; private set; }
-    public bool PendingDpi => LiveDpi!=null &&
-        SettingsMerge.Differences(Draft,State.Active.Settings).HasFlag(Features.Dpi) &&
-        SettingsMerge.Differences(Draft,LiveDpi).HasFlag(Features.Dpi);
 
     void SyncDpi()
     {
@@ -89,21 +86,12 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
             ? SettingsMerge.Combine(Draft,current,Features.Dpi).Copy() : null;
     }
 
-    public void OpenCurrentDpi()
-    {
-        Page=Section.Sensitivity;
-        followDpi=true;
-        SyncDpi();
-        Changed?.Invoke(true);
-        OnPropertyChanged(nameof(Heading));
-    }
-
     [RelayCommand]
     public void Navigate(Section section)
     {
-        followDpi=false;
-        LiveDpi=null;
         Page = section;
+        followDpi=section==Section.Sensitivity;
+        SyncDpi();
         Changed?.Invoke(true);
         OnPropertyChanged(nameof(Heading));
     }
@@ -171,7 +159,7 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
 
     public void SaveDraft()
     {
-        Commit(Profiles.Update(State, State.Active with { Settings = Draft }),true);
+        Commit(Profiles.Update(State, State.Active with { Settings = LiveDpi ?? Draft }),true);
         Message(T("Профиль сохранён","Profile saved"));
     }
 

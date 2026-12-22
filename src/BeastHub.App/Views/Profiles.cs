@@ -112,7 +112,7 @@ public partial class MainWindow
                 Setting(T("Низкий заряд","Low battery"),T("Порог предупреждения в процентах","Battery warning threshold"),
                     Stepper(s.BatteryThreshold,1,100,x=>Set(s with {BatteryThreshold=x}),"%"),s.Notifications)),
             Group(T("О программе","About"),
-                Setting("Beast Hub   •   0.3.1.1",T("Независимый проект. Лицензия MIT.","Independent project. MIT license."),
+                Setting("Beast Hub   •   0.3.1.2",T("Независимый проект. Лицензия MIT.","Independent project. MIT license."),
                     Btn(T("Лицензии","Licenses"),()=>HubDialog.Info(this,
                         "Beast Hub  •  MIT\n.NET / WPF  •  MIT\nCommunityToolkit.Mvvm  •  MIT\nMicrosoft.Extensions.DependencyInjection  •  MIT\nHidSharp  •  Apache 2.0\n\nTHIRD_PARTY_NOTICES.md  /  docs\\licenses","Beast Hub"))),
                 Setting(T("Диагностика","Diagnostics"),T("Версии и события без путей и содержимого профилей","Versions and events, excluding paths and profile data"),

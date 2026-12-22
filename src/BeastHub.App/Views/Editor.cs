@@ -19,8 +19,8 @@ public partial class MainWindow
         currentDpi.Text="";
         if(!vm.Connected || !vm.Device.Readable.HasFlag(Features.Dpi) || vm.Device.Settings is not {} actual)return;
         var dpi=actual.YStages==null?actual.Dpi.ToString():$"{actual.Dpi} × {actual.YStages[actual.ActiveStage]}";
-        currentDpi.Text=T($"На мыши   {dpi} DPI   ·   ступень {actual.ActiveStage+1}",
-            $"On device   {dpi} DPI   ·   stage {actual.ActiveStage+1}");
+        currentDpi.Text=T($"На мыши   {dpi} DPI",
+            $"On device   {dpi} DPI");
     }
 
     Button? applyColors;
@@ -31,7 +31,7 @@ public partial class MainWindow
         var changes = vm.Changes(currentMask);
         if(vm.LiveDpi!=null) changes &= ~Features.Dpi;
         if (applyColors!=null) applyColors.IsEnabled=!vm.Busy && vm.Allowed(vm.Changes(Features.DpiColors));
-        save.IsEnabled=!vm.PendingDpi && vm.Dirty && valid && !vm.Writing;
+        save.IsEnabled=vm.Dirty && valid && !vm.Writing;
         revert!.IsEnabled=vm.Dirty || !valid;
         capture!.IsEnabled=vm.Connected && !vm.Busy && vm.Device.Settings!=null;
         apply!.IsEnabled=vm.Allowed(changes) && !vm.Busy && valid;
@@ -117,17 +117,11 @@ public partial class MainWindow
         var palette=vm.Device.Readable.HasFlag(Features.DpiColors) ? Draft.DpiColors ?? vm.Device.Settings?.DpiColors : null;
         currentDpi=Text("",13,"Accent",true);
         var layout=Stack(Actions(Features.Dpi | (palette!=null ? Features.DpiColors : Features.None)));
-        if(vm.PendingDpi)
-        {
-            layout.Children.Add(Split(Text(T("Правки DPI сохранены в редакторе","Your DPI edits are still in the editor"),14,"Soft"),
-                Btn(T("Вернуться к правкам","Return to edits"),()=>vm.Navigate(Section.Sensitivity))));
-            layout.Children.Add(Space(0,10));
-        }
         var active=Draft.ActiveStage;
         var stages=Strip(Draft.Stages.Select((dpi,i)=>
         {
             var color=i==active?"Accent":"Ink";
-            var label=Stack(Text(T("Ступень ","Stage ")+(i+1),12,i==active?"Accent":"Muted",false,4),
+            var label=Stack(Text("DPI "+(i+1),12,i==active?"Accent":"Muted",false,4),
                     Text(dpi.ToString(),21,color,true));
             if (palette!=null) label.Children.Add(new Border { Background=Swatch(palette[i]), Width=34, Height=4,
                 CornerRadius=new CornerRadius(2), Margin=new Thickness(0,7,0,0) });
@@ -136,13 +130,13 @@ public partial class MainWindow
             b.BorderBrush=B(i==active?"Accent":"Clear");
             return b;
         }));
-        var plus=Tool("plus",T("Добавить ступень","Add stage"),()=>
+        var plus=Tool("plus",T("Добавить уровень DPI","Add stage"),()=>
         {
             var s=Draft;
             vm.Edit(s with {Stages=[..s.Stages,s.Dpi],ActiveStage=s.Stages.Length,
                 YStages=s.YStages==null?null:[..s.YStages,s.YStages[active]]});
         },"Accent");
-        var minus=Tool("remove", T("Удалить активную ступень","Remove active stage"),()=>
+        var minus=Tool("remove", T("Удалить активный уровень DPI","Remove active stage"),()=>
         {
             int[] Remove(int[] values)=>values.Where((_,i)=>i!=active).ToArray();
             vm.Edit(Draft with {Stages=Remove(Draft.Stages),ActiveStage=Math.Min(active,Draft.Stages.Length-2),
@@ -150,7 +144,7 @@ public partial class MainWindow
         });
         plus.IsEnabled=Draft.Stages.Length<6;
         minus.IsEnabled=Draft.Stages.Length>1;
-        var group=Stack(Split(Row(Text(T("Ступени DPI","DPI stages"),18,"Ink",true),Space(16),currentDpi),Row(minus,plus)),Space(0,12),stages);
+        var group=Stack(Split(Row(Text(T("Уровни DPI","DPI levels"),18,"Ink",true),Space(16),currentDpi),Row(minus,plus)),Space(0,12),stages);
         if (palette!=null)
         {
             group.Children.Add(Space(0,16));
@@ -166,7 +160,7 @@ public partial class MainWindow
             applyColors=Btn(T("Только цвета","Colors only"),()=>ConfirmApply(Features.DpiColors));
             applyColors.ToolTip=T("Записать палитру без изменения DPI","Apply the palette without changing DPI");
             UpdateActions();
-            group.Children.Add(Split(Text(T($"Цвет индикатора · ступень {active+1}",$"Indicator color · stage {active+1}"),14,"Soft",true),Row(pick,Space(10),applyColors)));
+            group.Children.Add(Split(Text(T($"Цвет индикатора · DPI {active+1}",$"Indicator color · DPI {active+1}"),14,"Soft",true),Row(pick,Space(10),applyColors)));
         }
         layout.Children.Add(Box(group,bottom:15));
         var title=Text(T("Чувствительность","Sensitivity"),17,"Ink",true);
@@ -209,7 +203,6 @@ public partial class MainWindow
         editor.Children.Add(Space(0,20));
         editor.Children.Add(Text(T("Шаг 50 DPI. Чем выше значение, тем дальше перемещается курсор при том же движении мыши.",
             "Adjust in steps of 50 DPI. Higher values move the cursor farther for the same mouse movement."),13,"Muted"));
-        group.IsEnabled=editor.IsEnabled=!vm.PendingDpi;
         layout.Children.Add(Box(editor,26));
         return layout;
     }

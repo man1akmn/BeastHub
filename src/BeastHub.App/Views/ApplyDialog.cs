@@ -15,11 +15,11 @@ public partial class MainWindow
         if(changes.HasFlag(Features.Dpi))
         {
             if(a.ActiveStage!=b.ActiveStage)
-                yield return (T("Активная ступень","Active stage"),$"{a.ActiveStage+1}",$"{b.ActiveStage+1}");
+                yield return (T("Активный уровень DPI","Active stage"),$"{a.ActiveStage+1}",$"{b.ActiveStage+1}");
             if((a.YStages==null)!=(b.YStages==null))
                 yield return ("X / Y",Flag(a.YStages!=null),Flag(b.YStages!=null));
             for(int i=0;i<Math.Max(a.Stages.Length,b.Stages.Length);i++)
-                if(Stage(a,i)!=Stage(b,i))yield return (T("Ступень ","Stage ")+(i+1),Stage(a,i),Stage(b,i));
+                if(Stage(a,i)!=Stage(b,i))yield return ("DPI "+(i+1),Stage(a,i),Stage(b,i));
         }
         if(changes.HasFlag(Features.DpiColors) && a.DpiColors is {} old && b.DpiColors is {} next)
             for(int i=0;i<6;i++) if(old[i]!=next[i])

@@ -223,7 +223,8 @@ public partial class MainWindow : Window
         bool on = vm.Page==section;
         string label=vm.Label(section), col=on?"Accent":"Soft";
         var tab=Btn(Row(Icon(section.ToString(),20,col),Space(13),Text(label,14,col,on)),()=>{},"Clear",pad:13);
-        tab.Command=vm.NavigateCommand;
+        if(section==Section.Sensitivity) tab.Click+=(_,_)=>OpenSensitivity();
+        else tab.Command=vm.NavigateCommand;
         tab.CommandParameter=section;
         tab.Background=B(on?"Selection":"Clear");
         tab.Height=47;
@@ -251,7 +252,7 @@ public partial class MainWindow : Window
         Foot.Children.Clear();
         Foot.Children.Add(Tab(Section.Settings));
         Foot.Children.Add(new Border { Background=B("Line"),Height=1,Margin=new Thickness(10,11,10,19) });
-        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.3.1.1",12,"Muted"));
+        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.3.1.2",12,"Muted"));
         status.Margin=new Thickness(13,0,0,6);
         Foot.Children.Add(status);
         HeaderActions.Children.Clear();
