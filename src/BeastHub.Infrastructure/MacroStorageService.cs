@@ -19,7 +19,7 @@ public sealed class MacroStorageService : IMacroRepository
 
     // The standard string converter accepts comma-separated enum values and
     // combines their bits. Combining two action names could mean a third action.
-    private sealed class SingleName<T> : JsonConverter<T> where T : struct, Enum
+    internal sealed class SingleName<T> : JsonConverter<T> where T : struct, Enum
     {
         private static readonly Dictionary<T, string> Names = Enum.GetValues<T>().ToDictionary(
             value => value, value => JsonNamingPolicy.CamelCase.ConvertName(value.ToString()));

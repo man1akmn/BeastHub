@@ -323,9 +323,10 @@ public sealed class MacrosViewModel : ObservableObject, IDisposable
         if(!await Persist(Library with { StopShortcut=shortcut })) Sync(false);
     }
 
-    internal async Task<bool> ImportBatch(LauncherImport batch)
+    internal async Task<bool> ImportBatch(MigrationResult next)
     {
-        bool saveMacros=batch.Macros.Count>0;
+        bool saveMacros=!ReferenceEquals(next.Library,Library);
+        if(next.Included==0)return false;
         if(closed || Busy || hub.Writing || (saveMacros && loadingFailed))
         {
             Error("Сохранение недоступно","Saving unavailable");
@@ -338,12 +339,11 @@ public sealed class MacrosViewModel : ObservableObject, IDisposable
         Changed?.Invoke();
         try
         {
-            var next=batch.Merge(state,original);
             if(saveMacros)await Task.Run(()=>repository.Save(next.Library));
             try
             {
                 if(closed || hub.Writing || !ReferenceEquals(state,State))throw new InvalidOperationException();
-                if(batch.Profiles.Count>0)hub.Commit(next.State);
+                if(!ReferenceEquals(next.State,state))hub.Commit(next.State);
             }
             catch
             {

@@ -32,7 +32,7 @@ public enum DeviceStatus { Offline, Ready, Sleeping, Unsupported, Busy, Error, T
 public sealed record DeviceState(Link Connection, DeviceStatus Status, int? Battery = null,
     string? Firmware = null, MouseSettings? Settings = null,
     Features Readable = Features.None, Features Writable = Features.None,
-    int[]? Rates = null, bool? Charging = null)
+    int[]? Rates = null, bool? Charging = null, string? ReceiverFirmware = null, int? HardwareProfile = null)
 {
     public static DeviceState Offline => new(Link.Disconnected, DeviceStatus.Offline);
 }

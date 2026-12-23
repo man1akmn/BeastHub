@@ -44,6 +44,18 @@ public sealed partial class LauncherImport
             var cards=Items(Get(Get(root,"cards"),"cards")).Where(c=>Str(c,"id").Length>0)
                 .ToDictionary(c=>Str(c,"id"));
             var used=new HashSet<string>();
+            string? version=Str(root,"last_run_version");
+            if(version.Length is 0 or >40 || !version.All(c=>char.IsAsciiDigit(c)||c=='.'))version=null;
+            var sequences=new Dictionary<string,Guid>();
+            foreach(var (id,card) in cards)
+            {
+                var macro=Get(card,"macro");
+                if(Get(card,"readOnly").ValueKind==JsonValueKind.True || macro.ValueKind!=JsonValueKind.Object)continue;
+                if(Str(macro,"type")=="ACTION"){SkippedMacros++;continue;}
+                int before=Macros.Count;
+                Sequence(Str(card,"name"),()=>GhubSequence(macro));
+                if(Macros.Count!=before)sequences.Add(id,Macros[^1].Id);
+            }
             foreach(var p in Items(Get(Get(root,"profiles"),"profiles")))
             {
                 var links=Items(Get(p,"assignments")).Where(a=>cards.ContainsKey(Str(a,"cardId"))).ToArray();
@@ -54,7 +66,18 @@ public sealed partial class LauncherImport
                     var card=cards[Str(link,"cardId")];
                     var light=links.Where(a=>Str(a,"slotId").StartsWith(model+"_lighting",StringComparison.OrdinalIgnoreCase))
                         .Select(a=>FixedLight(cards[Str(a,"cardId")])).FirstOrDefault(c=>c!=null);
-                    GhubProfile(Str(p,"name")+" · "+model,Get(card,"mouseSettings"),light);
+                    int before=Profiles.Count;
+                    GhubProfile(Str(p,"name")+" · "+model,Get(card,"mouseSettings"),light,model);
+                    if(before!=Profiles.Count)
+                    {
+                        var mappings=links.Where(a=>sequences.ContainsKey(Str(a,"cardId")) &&
+                            Str(a,"slotId").StartsWith(model+"_g",StringComparison.OrdinalIgnoreCase) &&
+                            Str(a,"slotId").EndsWith("_m1",StringComparison.OrdinalIgnoreCase))
+                            .Select(a=>new UniversalButton(Name(Str(a,"slotId"),"G"),MacroId:sequences[Str(a,"cardId")]))
+                            .DistinctBy(b=>b.Position).Take(64).ToArray();
+                        var profile=Profiles[^1];
+                        Profiles[^1]=profile with {Origin=profile.Origin with {Version=version},Buttons=mappings.Length==0?null:mappings};
+                    }
                     used.Add(Str(card,"id"));
                 }
             }
@@ -62,13 +85,9 @@ public sealed partial class LauncherImport
             {
                 if(!used.Contains(id) && Get(card,"mouseSettings").ValueKind==JsonValueKind.Object)
                     GhubProfile(Str(card,"name"),Get(card,"mouseSettings"),null);
-                var macro=Get(card,"macro");
-                if(Get(card,"readOnly").ValueKind==JsonValueKind.True || macro.ValueKind!=JsonValueKind.Object)continue;
-                if(Str(macro,"type")=="ACTION"){SkippedMacros++;continue;}
-                Sequence(Str(card,"name"),()=>GhubSequence(macro));
             }
             if(Macros.Count>0)Warn(T("Макросы G HUB будут воспроизводиться один раз.","G HUB macros will play once."));
-            Warn(T("Команды приложений, G-Shift, DPI Shift и привязки кнопок не активируются.","App commands, G-Shift, DPI Shift and button bindings are not activated."));
+            Warn(T("G-Shift и команды программ пропускаются. Для кнопок G требуется ручное сопоставление.","G-Shift and app commands skipped. Map G buttons manually."));
         }
         else if(Get(root,"default") is {ValueKind:JsonValueKind.Object} defaults &&
             (Get(defaults,"sensitivity").ValueKind!=JsonValueKind.Undefined ||
@@ -79,12 +98,12 @@ public sealed partial class LauncherImport
         else throw new InvalidDataException();
     }
 
-    void GhubProfile(string name,JsonElement mouse,int? light)
+    void GhubProfile(string name,JsonElement mouse,int? light,string? model=null)
     {
         var table=Get(mouse,"dpiTable");
         var levels=Items(Get(table,"levels")).Select(x=>Num(x.ToString())??Number(x,"dpi")??0).ToArray();
-        int active=Number(table,"activeDpi")??Number(table,"defaultDpi")??-1;
-        Profile(name,levels,Array.IndexOf(levels,active),Number(Get(mouse,"reportRate"),"value")??Number(mouse,"reportRate"),rgb:light);
+        int active=Number(table,"activeDpi")??-1;
+        Profile(name,levels,Array.IndexOf(levels,active),Number(Get(mouse,"reportRate"),"value")??Number(mouse,"reportRate"),rgb:light,model:model,shift:Number(table,"shiftDpi"));
     }
 
     static IEnumerable<MacroAction> GhubSequence(JsonElement macro)
@@ -151,7 +170,7 @@ public sealed partial class LauncherImport
                 if(levels.Length==0)levels=Enumerable.Range(1,6).Select(i=>Number(obj,"cpi"+i)).OfType<int>().ToArray();
                 if(levels.Length==0 && Number(obj,"cpi") is int dpi)levels=[dpi];
                 if(levels.Length==0){SkippedProfiles++;continue;}
-                Profile(record[0],levels,Number(obj,"activeCpiIndex")??0,Number(obj,"pollingRate")??Number(obj,"polling_rate"),
+                Profile(record[0],levels,Number(obj,"activeCpiIndex")??-1,Number(obj,"pollingRate")??Number(obj,"polling_rate"),
                     rgb:Rgb(Get(obj,"color")));
             }
             catch(JsonException){SkippedProfiles++;}
@@ -159,11 +178,26 @@ public sealed partial class LauncherImport
         Warn(T("Экспериментально. Читаются только явные поля CPI, частоты и цвета.","Experimental. Only explicit CPI, polling and color fields are supported."));
     }
 
+    // Only the documented two-event MSMACRO variant is understood.
+    static IEnumerable<MacroAction> Redragon(string[] lines)
+    {
+        if(lines.FirstOrDefault()?.Trim()!="[Setting]")throw new FormatException();
+        var fields=lines.Skip(1).Where(l=>!string.IsNullOrWhiteSpace(l)).Select(l=>l.Split('=',2))
+            .ToDictionary(a=>a[0],a=>a.Length==2?Num(a[1]):null);
+        if(fields.Count!=11 || fields["LoopTime"]!=1 || fields["LoopType"]!=0 || fields["DelayType"]!=0 ||
+            fields["Count"]!=2 || fields["Map_0"]!=132 || fields["Map_1"]!=4 || fields["DataH_0"]!=0 ||
+            fields["DataH_1"]!=0 || fields["DataL_0"]!=fields["DataL_1"] || fields["DataL_0"] is not int code)
+            throw new FormatException();
+        yield return new(KeyDown,Hid(code));
+        yield return new(Delay,fields["DefaultDelay"]??throw new FormatException());
+        yield return new(KeyUp,Hid(code));
+    }
+
     static int Hid(int code)=>code switch
     {
         >=4 and <=29=>code+61,>=30 and <=38=>code+19,39=>48,40=>13,41=>27,42=>8,43=>9,44=>32,
         45=>189,46=>187,47=>219,48=>221,49=>220,51=>186,52=>222,53=>192,54=>188,55=>190,56=>191,57=>20,
         >=58 and <=69=>code+54,73=>45,74=>36,75=>33,76=>46,77=>35,78=>34,79=>39,80=>37,81=>40,82=>38,
-        224=>162,225=>160,226=>164,228=>163,229=>161,230=>165,_=>throw new FormatException()
+        >=104 and <=115=>code+20,224=>162,225=>160,226=>164,228=>163,229=>161,230=>165,_=>throw new FormatException()
     };
 }

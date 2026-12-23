@@ -25,6 +25,9 @@ internal sealed class LauncherDatabase : IDisposable
             throw new InvalidDataException();
         }
         sqlite3_limit(db,0,32*1024*1024);
+        // Keep the schema check and all reads on one SQLite snapshot, including live WAL pages.
+        try { _=Rows("BEGIN",0).ToArray(); }
+        catch { Dispose();throw; }
     }
 
     public bool HasGhub=>Rows("SELECT name FROM sqlite_master WHERE type='table' AND lower(name)='data'",1).Any();

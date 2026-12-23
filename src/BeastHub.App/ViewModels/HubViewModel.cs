@@ -3,7 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BeastHub.App;
 
-public enum Section { Overview, Sensitivity, Performance, Buttons, Macros, Profiles, Settings }
+public enum Section { Overview, Sensitivity, Performance, Buttons, Macros, Profiles, Settings, Migration }
 
 public sealed partial class HubViewModel : ObservableObject, IDisposable
 {
@@ -30,8 +30,8 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
     string? lastForeground;
     public string T(string ru, string en) => State.Language == "ru" ? ru : en;
     public string Label(Section section) => T(
-        new[] { "Обзор", "Чувствительность", "Производительность", "Кнопки", "Макросы", "Профили", "Настройки" }[(int)section],
-        section.ToString());
+        new[] { "Обзор", "Чувствительность", "Производительность", "Кнопки", "Макросы", "Профили", "Настройки", "Перенос настроек" }[(int)section],
+        section==Section.Migration?"Migration Center":section.ToString());
     public string Heading => Label(Page);
     public string Unknown => T("Недоступно", "Unavailable");
     public string Hz => T("Гц","Hz");
@@ -233,17 +233,28 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
         (!changes.HasFlag(Features.Polling) || Device.Rates?.Contains(Draft.PollingRate) == true) &&
         (!changes.HasFlag(Features.Dpi) || Draft.YStages == null || Device.Writable.HasFlag(Features.SeparateAxes));
 
-    public async Task<bool> Apply(Features mask)
+    public Task<bool> Apply(Features mask)=>Write(Draft,Changes(mask));
+
+    internal Task<bool> ApplyMigration(MouseSettings desired,Features selected,DeviceCapabilities expected)
+    {
+        if(!expected.Matches(Device) || (selected & ~expected.Available)!=0)return Task.FromResult(false);
+        var changes=SettingsMerge.Differences(Device.Settings!,desired) & selected;
+        return Write(desired,changes);
+    }
+
+    async Task<bool> Write(MouseSettings desired,Features changes)
     {
         if (Busy || stop.IsCancellationRequested) return false;
-        var changes = Changes(mask);
-        if (!Allowed(changes) || Device.Settings == null)
+        if (!Connected || Device.Settings==null || (Device.Readable & Device.Writable & changes)!=changes ||
+            changes.HasFlag(Features.Polling) && Device.Rates?.Contains(desired.PollingRate)!=true ||
+            changes.HasFlag(Features.Dpi) && desired.YStages!=null && !Device.Writable.HasFlag(Features.SeparateAxes) ||
+            changes==Features.None)
         {
             if (changes != Features.None || !Connected)
                 Message(T("Не применено. Проверьте возможности устройства.", "Not applied. Check device capabilities."),true);
             return Connected && Device.Settings != null && changes == Features.None;
         }
-        var target = SettingsMerge.Combine(Device.Settings,Draft,changes).Copy();
+        var target = SettingsMerge.Combine(Device.Settings,desired,changes).Copy();
         bool reread = false;
         try
         {

@@ -1,124 +1,148 @@
 using static BeastHub.App.UI;
+using System.Windows.Media.Animation;
 
 namespace BeastHub.App;
 
 public partial class MainWindow
 {
-    internal string? ChooseLauncher()
+    MigrationViewModel? migration;
+    internal MigrationViewModel Migration=>migration??=new(vm,macros,new BeastCapabilities(vm.Demo));
+    DetectedSource[]? detected;
+    string StepName(int step)=>T(
+        new[]{"Источник","Исходная мышь","Целевая мышь","Анализ","Предпросмотр","Импорт","Применение","Отчёт"}[step-1],
+        new[]{"Source","Source mouse","Target mouse","Analysis","Preview","Import","Apply","Report"}[step-1]);
+    string GroupName(Category g)=>T(new[]{"Чувствительность","Производительность","Кнопки","Подсветка","Приложения","Макросы"}[(int)g],g.ToString());
+    string StatusName(Compatibility s)=>T(new[]{"Совместимо","Преобразовано","Ручной выбор","Программно","Недоступно","Неизвестно","Нет данных"}[(int)s],
+        new[]{"Compatible","Converted","Manual choice","Software only","Unsupported","Unknown","Missing"}[(int)s]);
+
+    void MigrationRender(bool scroll=false)
     {
-        var title=T("Импорт настроек","Import settings");
-        var dialog=HubDialog.Create(this,title,530);
-        var body=Stack(Text(title,23,"Ink",true,8),
-            Text(T("Выберите источник для предпросмотра.","Choose a source to preview."),14,"Soft",false,20));
-        string? path=null;
-        void Source(string label,string file)
+        if(vm.Page!=Section.Migration)return;
+        Render(true);
+        if(scroll && Body.Content is ScrollViewer view)
         {
-            body.Children.Add(Btn(label,()=>{path=file;dialog.DialogResult=true;}));
-            body.Children.Add(Space(0,10));
+            view.ScrollToTop();
+            view.BeginAnimation(OpacityProperty,new DoubleAnimation(.55,1,TimeSpan.FromMilliseconds(165)));
         }
-        if(File.Exists(LauncherImport.GhubPath))Source("Logitech G HUB",LauncherImport.GhubPath);
-        if(File.Exists(LauncherImport.SteelPath))Source("SteelSeries GG  ·  Beta",LauncherImport.SteelPath);
-        if(!vm.Demo && vm.Connected && vm.Device.Settings!=null && vm.Device.Readable.HasFlag(Features.Dpi))
-            Source(T("WLMOUSE  ·  Снимок настроек мыши","WLMOUSE  ·  Current device settings"),"");
-        body.Children.Add(Box(Stack(Text(T("Из файла","From a file"),16,"Ink",true,8),
-            Text("Logitech G HUB / LGS  ·  iCUE  ·  SteelSeries GG  ·  Rivalcfg",13,"Soft",false,4),
-            Text(T("Только макросы — Razer Synapse и A4Tech Oscar","Macros only — Razer Synapse and A4Tech Oscar"),13,"Soft",false,12),
-            Text(".db    .json    .xml    .dat    .cueprofile    .amc",13,"Accent",true)),16,"Base",12,16));
-        body.Children.Add(Primary(T("Выбрать файл","Choose file"),()=>dialog.DialogResult=true));
-        HubDialog.Frame(dialog,body);
-        if(dialog.ShowDialog()!=true)return null;
-        return path??HubFiles.Select(this,T,".db|.json|.xml|.dat|.cueprofile|.amc");
     }
 
-    async void ImportLauncher()
+    async void DetectSources()
     {
-        if(confirming || vm.Writing || macros.Busy)return;
-        confirming=true;
+        detected=[];
+        try{detected=await Task.Run(SourceDetector.Scan);}
+        catch(Exception){detected=[];}
+        if(Migration.Step==1 && IsVisible)MigrationRender();
+    }
+
+    async void LoadSource(string? path)
+    {
+        var m=Migration;
+        if(path==null || m.Busy)return;
+        m.Busy=true;
+        bool ru=vm.State.Language=="ru";
         try
         {
-            if(ChooseLauncher() is not string path)return;
-            var state=vm.State;
-            var snapshot=vm.Device;
-            bool ru=state.Language=="ru";
-            LauncherImport batch;
-            IsEnabled=false;
-            Cursor=Cursors.Wait;
-            try
+            MigrationRender();
+            if(Directory.Exists(path))
             {
-                batch=await Task.Run(()=>path.Length==0?LauncherImport.FromDevice(snapshot,ru,state.Active.Settings):
-                    LauncherImport.Read(path,state.Active.Settings,ru));
+                var files=await Task.Run(()=>m.Registry.Folder(path));
+                if(files.Length==0)throw new InvalidDataException();
+                string? chosen=null;
+                var list=Stack(Text(T("До 100 файлов, вложенность до трёх папок.","Up to 100 files, three subfolder levels."),13,"Muted",false,10));
+                var modal=HubDialog.Create(this,T("Выбор файла","Choose file"),540);
+                foreach(var file in files.Take(100))
+                {
+                    list.Children.Add(Btn(Text(Path.GetRelativePath(path,file),13),()=>{chosen=file;modal.DialogResult=true;}));
+                    list.Children.Add(Space(0,6));
+                }
+                HubDialog.Frame(modal,Stack(Text(modal.Title,20,"Ink",true,12),new ScrollViewer
+                    {MaxHeight=Math.Min(400,SystemParameters.WorkArea.Height-170),Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}));
+                if(modal.ShowDialog()!=true)return;
+                path=chosen!;
             }
-            finally { Cursor=null; IsEnabled=true; }
-            if(!IsLoaded || !ReferenceEquals(state,vm.State) || !ReviewImport(batch))return;
-            if(await macros.ImportBatch(batch))
-                vm.Message(T("Добавлено профилей — ","Profiles added — ")+batch.Profiles.Count+
-                    T("   ·   Макросов — ","   ·   Macros — ")+batch.Macros.Count);
+            var source=await Task.Run(()=>m.Registry.Read(path,ru));
+            if(!IsLoaded)return;
+            if(source.Data.Profiles.Length+source.Data.Macros.Length==0)
+            {
+                HubDialog.Info(this,T("Проверьте версию формата и матрицу поддержки.","Check the format version and support matrix."),
+                    T("Нет доступных настроек","No settings found"));return;
+            }
+            m.Open(source);
         }
         catch(Exception)
         {
-            if(IsLoaded)HubDialog.Info(this,T("Проверьте формат и размер файла. Если база занята, закройте программу производителя и повторите попытку.",
-                "Check the format and file size. If the database is busy, close the vendor app and retry."),
-                T("Не удалось прочитать настройки","Could not read settings"));
+            if(IsLoaded)HubDialog.Info(this,T("Проверьте тип, версию и размер файла. Если база занята, закройте программу производителя и повторите попытку.",
+                "Check the format, version and file size. If busy, close the vendor app and retry."),T("Не удалось прочитать","Cannot read file"));
         }
-        finally { confirming=false; }
+        finally{m.Busy=false;if(IsLoaded)MigrationRender(true);}
     }
 
-    internal bool ReviewImport(LauncherImport batch)
+    void ExportPortable(Guid? id=null)
     {
-        var body=Stack(Text(batch.Source,17,"Accent",true,10),
-            Text(T("Новые копии сохранятся в библиотеке. Активный профиль и мышь останутся без изменений.",
-                "New copies will be saved. Your active profile and mouse will stay unchanged."),14,"Soft",false,8));
-        if(batch.Profiles.Count!=0)
-            body.Children.Add(Text(T("Недостающие настройки берутся из сохранённого профиля «","Missing settings come from the saved profile “")+
-                vm.State.Active.Name+T("».","”."),13,"Muted",false,8));
-        body.Children.Add(Text(T("Привязки программ и макросов, скрипты и эффекты RGB не переносятся.",
-            "App links, macro bindings, scripts and RGB effects are excluded."),13,"Muted",false,12));
-        if(batch.SkippedProfiles+batch.SkippedMacros>0)
-            body.Children.Add(Text(T("Пропущено профилей — ","Skipped profiles — ")+batch.SkippedProfiles+
-                T("   ·   Команд — ","   ·   Commands — ")+batch.SkippedMacros,14,"Soft",true,8));
-        foreach(var note in batch.Notes)body.Children.Add(Text(note,13,"Soft",false,6));
+        if(HubFiles.Select(this,T,".bhprofile",id==null?"BeastHub-backup.bhprofile":"BeastHub-profile.bhprofile") is not string path)return;
+        vm.Guard(()=>
+        {
+            PortableFormat.Save(path,UniversalBundle.Export(vm.State,macros.Library,id));
+            vm.Message(T("Копия сохранена","Backup saved"));
+        });
+    }
 
-        var choices=new List<Action>();
-        void Choice(string name,string detail,Action exclude)
+    void ShowMatrix()
+    {
+        var body=Stack(Text(T("P профили   D DPI   H частота   B кнопки   M макросы   L RGB",
+            "P profiles   D DPI   H polling   B buttons   M macros   L RGB"),13,"Soft",true,8),
+            Text(T("Звёздочка означает ограниченную поддержку. Форматы без номера версии определяются по структуре. Подробности в docs/IMPORT.md.",
+            "Asterisk indicates limited support. Unversioned formats use structure checks. See docs/IMPORT.md."),13,"Muted",false,12));
+        foreach(var s in SourceDetector.Matrix)
         {
-            var toggle=Toggle(name,true,_=>{});
-            choices.Add(()=>{if(toggle.IsChecked!=true)exclude();});
-            body.Children.Add(Box(Split(Stack(Text(name,15,"Ink",true,4),Text(detail,13,"Soft")),toggle),14,"Base",12,8));
-        }
-        if(batch.Profiles.Count>0)
-        {
-            body.Children.Add(Text(T("Профили","Profiles")+"   ·   "+batch.Profiles.Count,16,"Ink",true,4));
-            if(batch.Profiles.Any(p=>p.Fields.HasFlag(Features.Dpi)))
-                body.Children.Add(Text(T("В скобках [ ] указан выбранный уровень DPI.","Brackets [ ] mark the selected DPI level."),13,"Muted",false,10));
-        }
-        foreach(var item in batch.Profiles)
-        {
-            var s=item.Profile.Settings;
-            var values=new List<string>();
-            if(item.Fields.HasFlag(Features.Dpi))
+            var mode=s.Status=="Unsupported"?"":s.Location==null?T("вручную","manual"):T("авто / вручную","auto / manual");
+            var detail=s.Name switch
             {
-                var levels=s.Stages.Select((x,i)=>s.YStages==null?x.ToString():$"{x}×{s.YStages[i]}");
-                values.Add(string.Join("  /  ",levels.Select((v,i)=>i==s.ActiveStage?"["+v+"]":v))+" DPI");
-            }
-            if(item.Fields.HasFlag(Features.Polling))values.Add(s.PollingRate+" "+vm.Hz);
-            if(item.Fields.HasFlag(Features.DpiColors) && s.DpiColors!=null)
-                values.Add(T("Цвета DPI","DPI colors")+"  "+string.Join("  ",s.DpiColors.Take(s.Stages.Length).Select(c=>$"#{c:X6}")));
-            var extra=item.Fields & ~(Features.Dpi | Features.DpiColors | Features.Polling);
-            foreach(var row in ChangeRows(extra,vm.State.Active.Settings,s))
-                values.Add(row.Label+" "+row.After);
-            if(item.Profile.Rgb is int color)values.Add($"RGB #{color:X6}");
-            Choice(item.Profile.Name,string.Join("   ·   ",values),()=>batch.Profiles.Remove(item));
+                "Beast Hub"=>T("Проверен перенос v1. Программы привязываются вручную.","Round-trip tested. Relink applications manually."),
+                "Logitech G HUB"=>T("2026.3.880543 · G305, проверены DPI и частота. Кнопки G вручную.","2026.3.880543 · G305 DPI and rate tested. Map G buttons manually."),
+                "Logitech Gaming Software"=>T("G700s · образец DAT. Только часть команд.","G700s DAT sample. Limited commands."),
+                "Corsair iCUE"=>T("Два XML-образца. Без многозонных эффектов.","Two XML samples. No multi-zone effects."),
+                "WLMOUSE"=>T("1.0.2.7 · снимок HID. Нужна мышь или резервная копия.","1.0.2.7 · HID snapshot. Requires mouse or backup."),
+                "Razer Synapse"=>T("Проверен XML-макрос. Архивы 3 и 4 не читаются.","Macro XML tested. No v3 or v4 archives."),
+                "Redragon"=>T("Образец F13. Только пара событий.","F13 sample. One event pair only."),
+                _=>s.Status=="Unsupported"?T("Нужен образец экспорта. Версия не подтверждена.",
+                    "Export sample needed. Version unverified."):T("Тестовые данные. Версия не подтверждена.","Synthetic tests. Version unverified.")
+            };
+            body.Children.Add(Box(Stack(Split(Text(s.Name,14,"Ink",true),Text(s.Status,13,s.Status=="Partial"?"Accent":"Muted")),
+                Text(s.Formats+"     "+s.Fields+"     "+mode,13,"Soft"),Text(detail,13,"Muted")),12,"Base",10,8));
         }
-        if(batch.Macros.Count>0)body.Children.Add(Text(T("Макросы","Macros")+"   ·   "+batch.Macros.Count,16,"Ink",true,10));
-        foreach(var m in batch.Macros)
-            Choice(m.Name,T("Действий — ","Actions — ")+m.Actions.Length+"   ·   "+macros.ModeName(m.Mode),()=>batch.Macros.Remove(m));
-        if(choices.Count==0)
+        HubDialog.Show(this,T("Поддержка источников","Source support"),body,"OK",width:590);
+    }
+
+    void SourcePage(StackPanel panel)
+    {
+        var m=Migration;
+        if(detected==null)DetectSources();
+        panel.Children.Add(Box(Stack(Split(Text(T("Перенести настройки","Migrate settings"),20,"Ink",true),
+            Btn(T("Форматы","Formats"),ShowMatrix,"Hover","Accent")),Space(0,6),
+            Text(T("Выберите экспорт производителя или резервную копию Beast Hub. Проверка выполняется на этом ПК.",
+                "Choose a vendor export or Beast Hub backup. Analysis runs locally."),14,"Soft",false,18),
+            Strip([Primary(T("Выбрать файл","Choose file"),()=>LoadSource(HubFiles.Select(this,T,m.Registry.Filter))),
+                Btn(T("Открыть папку","Open folder"),()=>LoadSource(HubFiles.Select(this,T,directory:true)))])),20,bottom:13));
+        if(m.Busy)panel.Children.Add(Text(T("Читаем настройки…","Reading settings…"),14,"Accent",true,10));
+        var sources=Stack(Text(T("На этом компьютере","On this computer"),16,"Ink",true,12));
+        foreach(var s in detected??[])
         {
-            HubDialog.Show(this,T("Нет совместимых настроек","No compatible settings"),body,"OK",width:540);
-            return false;
+            sources.Children.Add(Split(Stack(Text(s.Support.Name+"   "+(s.Version??""),15,"Ink",true,4),
+                Text(s.Support.Status+"   ·   "+s.Support.Formats,13,"Muted")),s.Path!=null?
+                Btn(T("Открыть","Open"),()=>LoadSource(s.Path)):Text(T("Нет файла","No file"),13,"Muted")));
+            sources.Children.Add(Space(0,10));
         }
-        if(!HubDialog.Show(this,T("Проверить импорт","Review import"),body,T("Импортировать","Import"),T("Отмена","Cancel"),580))return false;
-        foreach(var apply in choices)apply();
-        return batch.Profiles.Count+batch.Macros.Count>0;
+        if(vm.Connected && vm.Device.Settings!=null && vm.Device.Readable!=0)
+            sources.Children.Add(Split(Text(vm.Demo?"Beast X Max · DEMO":"WLMOUSE Beast X Max",15,"Soft"),
+                Btn(T("Снимок мыши","Device snapshot"),()=>vm.Guard(()=>
+                {m.Open(VendorFiles.FromDevice(vm.Device));MigrationRender(true);}))));
+        else sources.Children.Add(Text(T("Для чтения памяти подключите поддерживаемую мышь.","Connect a supported mouse to read its memory."),13,"Muted"));
+        panel.Children.Add(Box(sources,20,bottom:13));
+        panel.Children.Add(Box(Stack(Text(T("Резервная копия","Portable backup"),16,"Ink",true,6),
+            Text(T("Файл .bhprofile включает макросы, назначения и пути к связанным приложениям.",
+            "The .bhprofile file includes macros, bindings and linked application paths."),13,"Muted",false,14),
+            Strip([Btn(T("Текущий профиль","Current profile"),()=>ExportPortable(vm.State.ActiveId)),
+                Btn(T("Все профили","All profiles"),()=>ExportPortable())])),20));
     }
 }

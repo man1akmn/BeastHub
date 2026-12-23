@@ -4,12 +4,12 @@ namespace BeastHub.App;
 
 internal static class HubFiles
 {
-    internal static string? Select(Window owner, Func<string,string,string> t, string extension=".json",string? saveAs=null)
+    internal static string? Select(Window owner, Func<string,string,string> t, string extension=".json",string? saveAs=null,bool directory=false)
     {
         bool saving=saveAs!=null;
         var extensions=extension.Split('|');
         bool Matches(string path)=>extensions.Contains(Path.GetExtension(path),StringComparer.OrdinalIgnoreCase);
-        var title=extensions.Length>1?t("Импорт настроек","Import settings"):saving?t("Сохранить файл","Save file"):extension==".exe"?t("Выбрать приложение","Choose application"):t("Импорт JSON","Import JSON");
+        var title=directory?t("Выбрать папку","Choose folder"):extensions.Length>1?t("Импорт настроек","Import settings"):saving?t("Сохранить файл","Save file"):extension==".exe"?t("Выбрать приложение","Choose application"):t("Импорт JSON","Import JSON");
         var dialog=HubDialog.Create(owner,title,660);
         var folder=new TextBox();
         var name=new TextBox {Text=saveAs??""};
@@ -56,7 +56,7 @@ internal static class HubFiles
                 string path=Path.GetFullPath(location,current);
                 status.Text=t("Загрузка…","Loading…");
                 var items=await Task.Run(()=>Directory.EnumerateFileSystemEntries(path)
-                    .Where(x=>Directory.Exists(x)||Matches(x))
+                    .Where(x=>Directory.Exists(x)||!directory && Matches(x))
                     .Select(x=>new Item(x,Directory.Exists(x)))
                     .OrderByDescending(x=>x.Folder).ThenBy(x=>x.Label,StringComparer.CurrentCultureIgnoreCase).ToArray());
                 if(request!=id)return;
@@ -73,6 +73,7 @@ internal static class HubFiles
             try
             {
                 if(folder.Text!=current){Browse(folder.Text);return;}
+                if(directory){selected=current;dialog.DialogResult=true;return;}
                 if(string.IsNullOrWhiteSpace(name.Text)){status.Text=t("Укажите имя файла","Enter a file name");return;}
                 string path=Path.GetFullPath(name.Text.Trim().Trim('"'),current);
                 if(Directory.Exists(path)){Browse(path);return;}
@@ -105,7 +106,8 @@ internal static class HubFiles
             Space(6),MacroDialogs.Picker(t("Диски","Drives"),Environment.GetLogicalDrives().Select(d=>(d,(Action)(()=>Browse(d))))));
         HubDialog.Frame(dialog,Stack(Text(title,22,"Ink",true,14),places,Space(0,10),folder,Space(0,10),
             Box(list,6,"Side"),Space(0,10),name,Space(0,14),Split(status,Row(Btn(t("Отмена","Cancel"),dialog.Close),Space(8),
-                Primary(saving?t("Сохранить","Save"):t("Открыть","Open"),Submit)))));
+                Primary(directory?t("Выбрать","Select"):saving?t("Сохранить","Save"):t("Открыть","Open"),Submit)))));
+        if(directory)name.Visibility=Visibility.Collapsed;
         folder.Text=current;
         dialog.Loaded+=(_,_)=>Browse(current);
         dialog.Closed+=(_,_)=>request++;

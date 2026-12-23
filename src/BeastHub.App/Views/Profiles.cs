@@ -16,7 +16,7 @@ public partial class MainWindow
         {
             if(HubFiles.Select(this,T) is string path) vm.Guard(()=>vm.Import(path));
         });
-        panel.Children.Add(Split(Text(T("Мои профили","My profiles"),19,"Ink",true),Row(Btn(T("Из других программ","Other apps"),ImportLauncher),Space(8),import,Space(8),add)));
+        panel.Children.Add(Split(Text(T("Мои профили","My profiles"),19,"Ink",true),Row(Btn(T("Из других программ","Other apps"),()=>vm.Navigate(Section.Migration)),Space(8),import,Space(8),add)));
         panel.Children.Add(Space(0,14));
         if (editing!=null)
         {
@@ -49,6 +49,7 @@ public partial class MainWindow
             var tools=Row(
                 Tool("edit",T("Переименовать","Rename"),()=>EditName(p.Id.ToString())),
                 Tool("copy",T("Дублировать","Duplicate"),()=>vm.Guard(()=>vm.Commit(ps.Duplicate(state,p.Id)))),
+                Tool("Migration",T("Экспорт .bhprofile","Export .bhprofile"),()=>ExportPortable(p.Id)),
                 Tool("export",T("Экспорт","Export"),()=>ExportFile("BeastHub-profile.json",file=>vm.Export(file,p))),
                 Tool("trash",T("Удалить","Delete"),()=>
                 {
@@ -113,7 +114,7 @@ public partial class MainWindow
                 Setting(T("Низкий заряд","Low battery"),T("Порог предупреждения в процентах","Battery warning threshold"),
                     Stepper(s.BatteryThreshold,1,100,x=>Set(s with {BatteryThreshold=x}),"%"),s.Notifications)),
             Group(T("О программе","About"),
-                Setting("Beast Hub   •   0.4.0",T("Независимый проект. Лицензия MIT.","Independent project. MIT license."),
+                Setting("Beast Hub   •   0.5.0",T("Независимый проект. Лицензия MIT.","Independent project. MIT license."),
                     Btn(T("Лицензии","Licenses"),()=>HubDialog.Info(this,
                         "Beast Hub  •  MIT\n.NET / WPF  •  MIT\nCommunityToolkit.Mvvm  •  MIT\nMicrosoft.Extensions.DependencyInjection  •  MIT\nHidSharp  •  Apache 2.0\n\nTHIRD_PARTY_NOTICES.md  /  docs\\licenses","Beast Hub"))),
                 Setting(T("Диагностика","Diagnostics"),T("Версии и события без путей и содержимого профилей","Versions and events, excluding paths and profile data"),

@@ -1,10 +1,10 @@
-# Beast Hub 0.4.0 · preview
+# Beast Hub 0.5.0 · preview
 
-Open **Profiles → Other apps** to preview a local database, an exported file or the last settings read from a connected Beast X Max. Select the profiles and macros to copy. Import leaves the active profile and device unchanged. Imported macros have no bindings.
+Open **Migration Center** to pick a detected database, file or folder. The wizard checks each profile against the connected Beast X Max. Preview changes, exclude categories, choose alternatives for unsupported DPI or rates and save locally. Software macros and device writes require separate consent.
 
-G HUB, Logitech Gaming Software and iCUE support selected profile and macro formats. Synapse XML and Oscar AMC import macros only. Rivalcfg and experimental SteelSeries GG support selected mouse settings. See the [format matrix and limitations](docs/IMPORT.md) before importing. Hardware support is listed [separately](docs/DEVICES.md).
+Back up a single profile, all profiles and macros, or parsed source settings to a `.bhprofile` file. Importing it on another computer repeats the target checks. Vendor support varies by format and version. See the [matrix and migration guide](docs/IMPORT.md) and [test results](docs/TESTING.md).
 
-![Import review in Russian](assets/ImportReview.png)
+![Migration Center](assets/Migration.png)
 
 ## DPI editor
 

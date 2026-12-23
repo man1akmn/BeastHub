@@ -12,7 +12,7 @@ public class LauncherTests : IDisposable
     {
         var path=Path.Combine(dir.FullName,"vendor"+extension);
         File.WriteAllText(path,text);
-        var batch=LauncherImport.Read(path,settings??MouseSettings.Default,false);
+        var batch=LauncherImport.Read(path,false);
         Assert.Equal(text,File.ReadAllText(path));
         return batch;
     }
@@ -31,17 +31,22 @@ public class LauncherTests : IDisposable
              "profiles":{"profiles":[{"name":"Game","assignments":[
                 {"slotId":"g305_mouse_settings","cardId":"d"},{"slotId":"g305_lighting","cardId":"rgb"}]}]}}
             """,".json");
-        var p=Assert.Single(data.Profiles).Profile;
+        var p=Assert.Single(data.Profiles);
         Assert.Equal("Game · g305",p.Name);
-        Assert.Equal(800,p.Settings.Dpi);
-        Assert.Equal(500,p.Settings.PollingRate);
-        Assert.Equal(0x112233,p.Rgb);
+        Assert.Equal(800,p.Levels![p.ActiveStage!.Value]);
+        Assert.Equal(500,p.Polling);
+        Assert.Equal(0x112233,p.Lighting?.Color);
         Assert.Equal(1,data.SkippedMacros);
         var m=Assert.Single(data.Macros);
         Assert.Equal(new[]{65,30,65},m.Actions.Select(a=>a.Value));
         var state=AppState.Create();
-        var once=data.Merge(state,MacroLibrary.Empty);
-        var twice=data.Merge(once.State,once.Library);
+        var service=new MigrationService(new CompatibilityEngine());
+        var target=new DeviceCapabilities("test","test",new(Link.Wired,DeviceStatus.Ready,Settings:MouseSettings.Default,
+            Readable:Features.All,Writable:Features.All,Rates:[500,1000]),50,30000,50,6,MouseSettings.StandardButtons,true);
+        var options=new MigrationOptions();
+        options.MacroConsent.Add(m.Id);
+        var once=service.Prepare(data.Bundle,target,options,state,MacroLibrary.Empty);
+        var twice=service.Prepare(data.Bundle,target,options,once.State,once.Library);
         Assert.Single(state.Profiles);
         Assert.Equal(state.ActiveId,twice.State.ActiveId);
         Assert.Equal(state.DefaultId,twice.State.DefaultId);
@@ -63,16 +68,16 @@ public class LauncherTests : IDisposable
                 <key direction="up" value="A"/></multikey></macro>
             </profile></profiles>
             """);
-        var s=Assert.Single(data.Profiles).Profile.Settings;
-        Assert.Equal(800,s.Dpi);
-        Assert.Equal(new[]{400,900},s.YStages);
+        var s=Assert.Single(data.Profiles);
+        Assert.Equal(800,s.Levels![s.ActiveStage!.Value]);
+        Assert.Equal(new[]{400,900},s.YLevels);
         Assert.True(s.AngleSnap);
-        Assert.Equal(250,s.PollingRate);
+        Assert.Equal(250,s.Polling);
         Assert.Equal(3,Assert.Single(data.Macros).Actions.Length);
     }
 
     [Fact]
-    public void CorsairRoundsDpiWithWarningAndSeparatesLighting()
+    public void CorsairPreservesRawDpiAndSeparatesLighting()
     {
         var baseline=MouseSettings.Default with {DpiColors=[1,2,3,4,5,6]};
         var batch=Parse("""
@@ -83,13 +88,13 @@ public class LauncherTests : IDisposable
                 <ptr_wrapper><data><dpiX>2504</dpiX><dpiY>400</dpiY><color>ff00ff00</color></data></ptr_wrapper>
               </value0></settings></dpiMode></cereal>
             """,".cueprofile",baseline);
-        var p=Assert.Single(batch.Profiles).Profile;
-        Assert.Equal(2500,p.Settings.Dpi);
-        Assert.Equal(400,p.Settings.YStages![0]);
-        Assert.Contains("2504 → 2500 DPI",batch.Notes);
-        Assert.Equal(0x00ff00,p.Settings.DpiColors![0]);
+        var p=Assert.Single(batch.Profiles);
+        Assert.Equal(2504,p.Levels![p.ActiveStage!.Value]);
+        Assert.Equal(400,p.YLevels![0]);
+        Assert.Null(p.Polling);
+        Assert.Equal(0x00ff00,p.Colors![0]);
         Assert.Equal(1,baseline.DpiColors![0]);
-        Assert.Equal(0x112233,p.Rgb);
+        Assert.Equal(0x112233,p.Lighting?.Color);
     }
 
     [Fact]
@@ -143,10 +148,10 @@ public class LauncherTests : IDisposable
                     "pollingRate":125,"color":"#ff0022"}}}]}
             """,".json");
         Assert.Equal(1,batch.SkippedProfiles);
-        var p=Assert.Single(batch.Profiles).Profile;
-        Assert.Equal(1600,p.Settings.Dpi);
-        Assert.Equal(125,p.Settings.PollingRate);
-        Assert.Equal(0xff0022,p.Rgb);
+        var p=Assert.Single(batch.Profiles);
+        Assert.Equal(1600,p.Levels![p.ActiveStage!.Value]);
+        Assert.Equal(125,p.Polling);
+        Assert.Equal(0xff0022,p.Lighting?.Color);
     }
 
     [Fact]
@@ -156,21 +161,21 @@ public class LauncherTests : IDisposable
             {"default":{"sensitivity1":400,"sensitivity2":800,"color":"#456789","polling_rate":500},
              "Work":{"sensitivity":"1000, 2000","z1_color":"#FF0000","z2_color":"#FFFFFF"}}
             """,".device.json");
-        Assert.Equal(0x456789,batch.Profiles[0].Profile.Rgb);
-        Assert.Equal(new[]{1000,2000},batch.Profiles[1].Profile.Settings.Stages);
-        Assert.Null(batch.Profiles[1].Profile.Rgb);
+        Assert.Equal(0x456789,batch.Profiles[0].Lighting?.Color);
+        Assert.Equal(new[]{1000,2000},batch.Profiles[1].Levels);
+        Assert.Null(batch.Profiles[1].Lighting?.Color);
     }
 
     [Fact]
     public void DeviceSnapshotUsesOnlyReadableFields()
     {
-        Assert.Throws<InvalidDataException>(()=>LauncherImport.FromDevice(DeviceState.Offline,true));
+        Assert.Throws<InvalidDataException>(()=>VendorFiles.FromDevice(DeviceState.Offline));
         var live=MouseSettings.Default with {PollingRate=500};
-        var batch=LauncherImport.FromDevice(new(Link.Wired,DeviceStatus.Ready,Settings:live,Readable:Features.Dpi),true);
+        var batch=VendorFiles.FromDevice(new(Link.Wired,DeviceStatus.Ready,Settings:live,Readable:Features.Dpi));
         live.Stages[2]=50;
-        var settings=Assert.Single(batch.Profiles).Profile.Settings;
-        Assert.Equal(1600,settings.Dpi);
-        Assert.Equal(1000,settings.PollingRate);
+        var settings=Assert.Single(batch.Data.Profiles);
+        Assert.Equal(1600,settings.Levels![settings.ActiveStage!.Value]);
+        Assert.Null(settings.Polling);
     }
 
     [Fact]

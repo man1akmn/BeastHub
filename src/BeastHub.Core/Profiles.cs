@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 namespace BeastHub.Core;
 
 public sealed record GameProfile(Guid Id, string Name, MouseSettings Settings, string? Executable = null,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? Rgb = null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? Rgb = null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ProfileOrigin? Origin = null);
 
 public sealed record AppState(
     GameProfile[] Profiles,
@@ -89,7 +90,7 @@ public static class ProfileValidator
             throw new ArgumentException("Keep left and right clicks assigned to valid buttons.", nameof(settings));
     }
 
-    private static bool IsButton(string? action)
+    public static bool IsButton(string? action)
     {
         if (action is "Left" or "Right" or "Middle" or "Back" or "Forward" or "Dpi") return true;
         if (action is null || action.Length > 48 || !action.StartsWith("Key:", StringComparison.Ordinal))
@@ -109,6 +110,10 @@ public static class ProfileValidator
             profile.Name.Length > MaxNameLength || profile.Name.Any(char.IsControl) ||
             profile.Name != profile.Name.Trim())
             throw new ArgumentException("Invalid profile name or ID.", nameof(profile));
+        if(profile.Origin is {} origin && (string.IsNullOrWhiteSpace(origin.Application) ||
+            string.IsNullOrWhiteSpace(origin.Format) || new[]{origin.Application,origin.Format,origin.Version,origin.Model}
+                .Any(s=>s!=null && (s.Length>64 || s.Any(char.IsControl)))))
+            throw new ArgumentException("Invalid profile origin.",nameof(profile));
         if (profile.Executable is { } path && !IsExecutable(path))
             throw new ArgumentException("Use an absolute .exe file path.", nameof(profile));
         Validate(profile.Settings);

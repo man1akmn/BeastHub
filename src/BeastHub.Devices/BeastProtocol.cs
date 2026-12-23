@@ -123,7 +123,7 @@ internal sealed class BeastProtocol(IHidTransport transport, Link link,
         return new(basic with
         {
             Status = DeviceStatus.Ready, Settings = settings, Readable = readable, Writable = writable,
-            Rates = rates
+            Rates = rates, ReceiverFirmware = receiver, HardwareProfile = profile
         }, profile, receiver);
     }
 

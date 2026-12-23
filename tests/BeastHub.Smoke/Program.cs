@@ -121,8 +121,6 @@ internal class Program
                 Check(HubFiles.Select(window,vm.T,saveAs:"example.json")==null,"Cancel file export");
                 CaptureDialog("Action");
                 Check(MacroDialogs.Edit(window,macros)==null,"Cancel macro action");
-                CaptureDialog("ImportSources");
-                Check(window.ChooseLauncher()==null,"Dismiss launcher selection");
                 var vendorFile=Path.Combine(data,"example.xml");
                 File.WriteAllText(vendorFile,"""
                     <profile name="Desktop">
@@ -132,19 +130,16 @@ internal class Program
                       <macro name="Quick key"><keystroke><key value="A"/></keystroke></macro>
                     </profile>
                     """);
-                var batch=LauncherImport.Read(vendorFile,vm.State.Active.Settings);
-                CaptureDialog("ImportReview","Отмена");
-                Check(!window.ReviewImport(batch),"Dismiss import review");
-                var subset=LauncherImport.Read(vendorFile,vm.State.Active.Settings);
-                var deselect=window.Dispatcher.InvokeAsync(()=>
-                {
-                    var modal=window.OwnedWindows.OfType<Window>().Single(w=>w.IsVisible);
-                    Elements<CheckBox>(modal).Last().IsChecked=false;
-                    Elements<Button>(modal).Single(b=>b.Content as string=="Импортировать")
-                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                },DispatcherPriority.ApplicationIdle);
-                Check(window.ReviewImport(subset) && subset.Profiles.Count==1 && subset.Macros.Count==0,"Exclude macro in import review");
-                await deselect;
+                var migration=window.Migration;
+                var imported=migration.Registry.Read(vendorFile,true);
+                migration.Open(imported);
+                vm.Navigate(Section.Migration);
+                Check(migration.Step==2 && migration.Options.MacroConsent.Count==0,"Migration excludes macros by default");
+                Click("Далее");
+                Click("Далее");
+                Check(migration.Step==4 && !migration.Analyze().Macros.Single().Included,"Migration analysis");
+                Click("Отмена");
+                Check(migration.Step==1 && migration.Source==null,"Cancel migration");
                 var local=vm.Draft;
                 vm.Edit(local with {Stages=[400,950],ActiveStage=1,PollingRate=500});
                 vm.Navigate(Section.Overview);
@@ -323,14 +318,67 @@ internal class Program
                 var original=vm.State;
                 var macroCount=macros.Library.Macros.Length;
                 var prevDevice=vm.Device.Settings;
-                CaptureDialog("ImportReview","Импортировать");
-                Check(window.ReviewImport(batch) && await macros.ImportBatch(batch),"Confirm launcher import");
+                migration.Open(imported);
+                migration.Options.MacroConsent.Add(imported.Data.Macros.Single().Id);
+                vm.Navigate(Section.Migration);
+                for(int i=2;i<=5;i++)
+                {
+                    Click("Далее");
+                    await Task.Delay(190);
+                    Check(migration.Step==i+1,"Migration step "+(i+1));
+                    root.UpdateLayout();
+                    var bitmap=new RenderTargetBitmap(1200,800,96,96,PixelFormats.Pbgra32);
+                    bitmap.Render(root);
+                    var encoder=new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var stream=File.Create(Path.Combine(path,"Step"+(i+1)+".png"));
+                    encoder.Save(stream);
+                }
+                Click("Импортировать совместимые настройки");
+                while(macros.Busy || migration.Busy) await Task.Delay(20);
+                Check(migration.Step==7 && migration.Result!=null,"Local migration saved");
+                Click("Отчёт");
+                Check(migration.Step==8 && migration.Applied.Count==0,"Report without device write");
+                Click("Готово");
                 var persisted=storage.Load();
                 Check(persisted.ActiveId==original.ActiveId && persisted.DefaultId==original.DefaultId &&
                     persisted.Profiles.Length==original.Profiles.Length+1 && persisted.Profiles[^1].Settings.Dpi==800 &&
                     vm.Device.Settings==prevDevice,"Import preserves device and existing profiles");
                 Check(macrosStore.Load().Macros.Length==macroCount+1 && !macros.Playing &&
                     !macros.Library.Bindings.Any(b=>b.MacroId==macros.Library.Macros[^1].Id),"Imported macro stored and inactive");
+                var manual=new UniversalMouseProfile(Guid.NewGuid(),"Manual",new("Demo","1"))
+                    {Levels=[600,750],ActiveStage=1};
+                migration.Open(new("Demo",new(1,[manual],[]),[]));
+                migration.Capture();
+                migration.Step=6;
+                Check(vm.Demo && await migration.Save(),"Demo migration prepared");
+                vm.Navigate(Section.Migration);
+                async Task SimulateReview(string? caption)
+                {
+                    bool modalSeen=false;
+                    var pump=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(30)};
+                    pump.Tick+=(_,_)=>{
+                        var modal=window.OwnedWindows.OfType<Window>().FirstOrDefault(w=>w.IsVisible);
+                        if(modal==null)return;
+                        pump.Stop();
+                        modalSeen=true;
+                        if(caption==null)modal.Close();
+                        else Elements<Button>(modal).Single(b=>b.Content as string==caption).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    };
+                    pump.Start();
+                    Click("Применить…");
+                    while(migration.Busy)await Task.Delay(20);
+                    pump.Stop();
+                    Check(modalSeen,"Explicit migration confirmation");
+                }
+                var initialDpi=vm.Device.Settings!.Dpi;
+                await SimulateReview(null);
+                Check(vm.Device.Settings.Dpi==initialDpi && migration.Step==7,"Cancel migration write");
+                await SimulateReview("Применить");
+                Check(vm.Device.Settings.Dpi==750 && migration.Step==8 && migration.Applied.Count>0,"Verified demo write");
+                string reportPath=Path.Combine(data,"report.json");
+                PortableFormat.SaveReport(reportPath,migration.Report(migration.Result!));
+                Check(File.ReadAllText(reportPath).Contains("750"),"Export migration report");
                 vm.Commit(vm.State with {AutoSwitch=false,MinimizeToTray=true});
                 window.Close();
                 Check(!window.IsVisible,"Minimize to tray");

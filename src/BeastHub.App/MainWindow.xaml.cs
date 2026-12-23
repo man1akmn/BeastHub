@@ -131,7 +131,7 @@ public partial class MainWindow : Window
         if (dpiReorder?.Tracking==true || vm.Busy || !IsEnabled || menu.Visible || confirming || macros.Busy) return;
         if (!vm.Demo && (Environment.TickCount64 >= nextRead ||
             macros.Playing && Environment.TickCount64-lastRead>=8000)) await RefreshDevice();
-        if (!macros.Recorder.IsRecording && !macros.Testing) await vm.ForegroundTick();
+        if (vm.Page!=Section.Migration && !macros.Recorder.IsRecording && !macros.Testing) await vm.ForegroundTick();
     }
 
     async Task RefreshDevice()
@@ -252,7 +252,7 @@ public partial class MainWindow : Window
         Foot.Children.Clear();
         Foot.Children.Add(Tab(Section.Settings));
         Foot.Children.Add(new Border { Background=B("Line"),Height=1,Margin=new Thickness(10,11,10,19) });
-        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.4.0",12,"Muted"));
+        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.5.0",12,"Muted"));
         status.Margin=new Thickness(13,0,0,6);
         Foot.Children.Add(status);
         HeaderActions.Children.Clear();
@@ -292,6 +292,7 @@ public partial class MainWindow : Window
                     Section.Performance => Performance(),
                     Section.Buttons => Assignments(),
                     Section.Profiles => ProfilesPage(),
+                    Section.Migration => MigrationPage(),
                     _ => SettingsPage()
                 } };
             Body.Content=scroll;

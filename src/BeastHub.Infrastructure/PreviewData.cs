@@ -7,8 +7,9 @@ public static class PreviewData
     public static string Prepare(bool demo,string? parent=null)
     {
         var root=parent??LocalFiles.DirectoryPath;
-        var previous=Path.Combine(root,demo?"preview-0.3-demo":"preview-0.3");
-        var target=Path.Combine(root,demo?"preview-0.4-demo":"preview-0.4");
+        var previous=Path.Combine(root,demo?"preview-0.4-demo":"preview-0.4");
+        if(!Directory.Exists(previous))previous=Path.Combine(root,demo?"preview-0.3-demo":"preview-0.3");
+        var target=Path.Combine(root,demo?"preview-0.5-demo":"preview-0.5");
         if(Directory.Exists(previous))root=previous;
         if(Directory.Exists(target)) return target;
         var stage=target+"-"+Guid.NewGuid().ToString("N");

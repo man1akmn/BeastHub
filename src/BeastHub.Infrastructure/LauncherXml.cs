@@ -30,23 +30,30 @@ public sealed partial class LauncherImport
             Source="Logitech Gaming Software";
             foreach(var p in root.DescendantsAndSelf().Where(e=>e.Name.LocalName=="profile"))
             {
+                int firstProfile=Profiles.Count;
+                var mappings=new List<UniversalButton>();
                 foreach(var dev in All(p,"device").Where(x=>Child(x,"dpitable")!=null))
                 {
                     var table=Child(dev,"dpitable")!;
                     var levels=All(table,"dpi").ToArray();
-                    var active=Num(Attr(table,"currentindex"))??Num(Attr(table,"defaultindex"))??0;
+                    var active=Num(Attr(table,"currentindex"))??Num(Attr(table,"defaultindex"))??-1;
                     var enabled=levels.Where(x=>Attr(x,"enabled")!="0").ToArray();
                     int[] xs=enabled.Select(x=>Num(Attr(x,"x"))??0).ToArray();
                     int[] ys=enabled.Select(x=>Num(Attr(x,"y"))??Num(Attr(x,"x"))??0).ToArray();
                     Profile(Attr(p,"name"),xs,Array.IndexOf(enabled,levels.ElementAtOrDefault(active)),Num(Attr(dev,"reportrate")),
-                        xs.SequenceEqual(ys)?null:ys,snap:Attr(dev,"anglesnapping") switch {"0"=>false,"1"=>true,_=>null});
+                        xs.SequenceEqual(ys)?null:ys,snap:Attr(dev,"anglesnapping") switch {"0"=>false,"1"=>true,_=>null},model:Attr(dev,"model"));
                 }
                 foreach(var m in All(p,"macro").Concat(All(p,"button").Where(b=>Child(b,"keystroke")!=null || Child(b,"multikey")!=null)))
                 {
                     var action=m.Elements().FirstOrDefault(x=>x.Name.LocalName is "keystroke" or "multikey");
                     if(action==null){SkippedMacros++;continue;}
+                    int before=Macros.Count;
                     Sequence(Attr(m,"name"),()=>LgsKeys(action));
+                    if(before!=Macros.Count && m.Name.LocalName=="button" && Num(Attr(m,"number")) is int number)
+                        mappings.Add(new("LGS "+number,MacroId:Macros[^1].Id));
                 }
+                if(Profiles.Count==firstProfile+1 && mappings.Count>0)
+                    Profiles[^1]=Profiles[^1] with {Buttons=mappings.DistinctBy(b=>b.Position).Take(64).ToArray()};
             }
         }
         else if(root.Name.LocalName=="Root" && All(root,"DefaultMacro").FirstOrDefault() is {} amc)
