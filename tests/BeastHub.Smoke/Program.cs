@@ -121,6 +121,30 @@ internal class Program
                 Check(HubFiles.Select(window,vm.T,saveAs:"example.json")==null,"Cancel file export");
                 CaptureDialog("Action");
                 Check(MacroDialogs.Edit(window,macros)==null,"Cancel macro action");
+                CaptureDialog("ImportSources");
+                Check(window.ChooseLauncher()==null,"Dismiss launcher selection");
+                var vendorFile=Path.Combine(data,"example.xml");
+                File.WriteAllText(vendorFile,"""
+                    <profile name="Desktop">
+                      <device reportrate="1000"><dpitable currentindex="1">
+                        <dpi x="400"/><dpi x="800"/><dpi x="1600"/>
+                      </dpitable></device>
+                      <macro name="Quick key"><keystroke><key value="A"/></keystroke></macro>
+                    </profile>
+                    """);
+                var batch=LauncherImport.Read(vendorFile,vm.State.Active.Settings);
+                CaptureDialog("ImportReview","Отмена");
+                Check(!window.ReviewImport(batch),"Dismiss import review");
+                var subset=LauncherImport.Read(vendorFile,vm.State.Active.Settings);
+                var deselect=window.Dispatcher.InvokeAsync(()=>
+                {
+                    var modal=window.OwnedWindows.OfType<Window>().Single(w=>w.IsVisible);
+                    Elements<CheckBox>(modal).Last().IsChecked=false;
+                    Elements<Button>(modal).Single(b=>b.Content as string=="Импортировать")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                },DispatcherPriority.ApplicationIdle);
+                Check(window.ReviewImport(subset) && subset.Profiles.Count==1 && subset.Macros.Count==0,"Exclude macro in import review");
+                await deselect;
                 var local=vm.Draft;
                 vm.Edit(local with {Stages=[400,950],ActiveStage=1,PollingRate=500});
                 vm.Navigate(Section.Overview);
@@ -296,6 +320,17 @@ internal class Program
                 vm.Navigate(Section.Settings);
                 Click("Русский");
                 Check(vm.Heading=="Настройки","Language");
+                var original=vm.State;
+                var macroCount=macros.Library.Macros.Length;
+                var prevDevice=vm.Device.Settings;
+                CaptureDialog("ImportReview","Импортировать");
+                Check(window.ReviewImport(batch) && await macros.ImportBatch(batch),"Confirm launcher import");
+                var persisted=storage.Load();
+                Check(persisted.ActiveId==original.ActiveId && persisted.DefaultId==original.DefaultId &&
+                    persisted.Profiles.Length==original.Profiles.Length+1 && persisted.Profiles[^1].Settings.Dpi==800 &&
+                    vm.Device.Settings==prevDevice,"Import preserves device and existing profiles");
+                Check(macrosStore.Load().Macros.Length==macroCount+1 && !macros.Playing &&
+                    !macros.Library.Bindings.Any(b=>b.MacroId==macros.Library.Macros[^1].Id),"Imported macro stored and inactive");
                 vm.Commit(vm.State with {AutoSwitch=false,MinimizeToTray=true});
                 window.Close();
                 Check(!window.IsVisible,"Minimize to tray");

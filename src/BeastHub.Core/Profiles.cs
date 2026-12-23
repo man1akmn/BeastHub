@@ -2,7 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace BeastHub.Core;
 
-public sealed record GameProfile(Guid Id, string Name, MouseSettings Settings, string? Executable = null);
+public sealed record GameProfile(Guid Id, string Name, MouseSettings Settings, string? Executable = null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? Rgb = null);
 
 public sealed record AppState(
     GameProfile[] Profiles,
@@ -104,7 +105,7 @@ public static class ProfileValidator
     public static void Validate(GameProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        if (profile.Id == Guid.Empty || string.IsNullOrWhiteSpace(profile.Name) ||
+        if (profile.Rgb is < 0 or > 0xffffff || profile.Id == Guid.Empty || string.IsNullOrWhiteSpace(profile.Name) ||
             profile.Name.Length > MaxNameLength || profile.Name.Any(char.IsControl) ||
             profile.Name != profile.Name.Trim())
             throw new ArgumentException("Invalid profile name or ID.", nameof(profile));

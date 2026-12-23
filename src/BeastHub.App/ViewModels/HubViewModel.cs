@@ -142,7 +142,7 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
         }
         firstRead = false;
         if (State.AutoSwitch != next.AutoSwitch || activeChanged || State.DefaultId != next.DefaultId ||
-            !State.Profiles.Select(p=>p.Executable).SequenceEqual(next.Profiles.Select(p=>p.Executable))) lastForeground = null;
+            !State.Profiles.Where(p=>p.Executable!=null).Select(p=>(p.Id,p.Executable)).SequenceEqual(next.Profiles.Where(p=>p.Executable!=null).Select(p=>(p.Id,p.Executable)))) lastForeground = null;
         State = next;
         if (reload || activeChanged) Draft = next.Active.Settings.Copy();
         SyncDpi();

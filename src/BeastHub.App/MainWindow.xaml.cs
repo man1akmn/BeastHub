@@ -252,7 +252,7 @@ public partial class MainWindow : Window
         Foot.Children.Clear();
         Foot.Children.Add(Tab(Section.Settings));
         Foot.Children.Add(new Border { Background=B("Line"),Height=1,Margin=new Thickness(10,11,10,19) });
-        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.3.2",12,"Muted"));
+        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.4.0",12,"Muted"));
         status.Margin=new Thickness(13,0,0,6);
         Foot.Children.Add(status);
         HeaderActions.Children.Clear();

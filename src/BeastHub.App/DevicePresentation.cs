@@ -91,7 +91,7 @@ public partial class MainWindow
     {
         return Btn(T("Цвет RGB","RGB color"),()=>
         {
-            if(ChooseColor(0x64edab) is not int rgb || current!=lights || !OtherMouse) return;
+            if(ChooseColor(vm.State.Active.Rgb??0x64edab) is not int rgb || current!=lights || !OtherMouse) return;
             try { current.Set(rgb); }
             catch(Exception) { vm.Message(T("Windows не предоставила доступ к подсветке.","Windows lighting unavailable."),true); }
         });

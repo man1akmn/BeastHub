@@ -323,6 +323,51 @@ public sealed class MacrosViewModel : ObservableObject, IDisposable
         if(!await Persist(Library with { StopShortcut=shortcut })) Sync(false);
     }
 
+    internal async Task<bool> ImportBatch(LauncherImport batch)
+    {
+        bool saveMacros=batch.Macros.Count>0;
+        if(closed || Busy || hub.Writing || (saveMacros && loadingFailed))
+        {
+            Error("Сохранение недоступно","Saving unavailable");
+            return false;
+        }
+        var original=Library;
+        var state=State;
+        Stop();
+        Busy=true;
+        Changed?.Invoke();
+        try
+        {
+            var next=batch.Merge(state,original);
+            if(saveMacros)await Task.Run(()=>repository.Save(next.Library));
+            try
+            {
+                if(closed || hub.Writing || !ReferenceEquals(state,State))throw new InvalidOperationException();
+                if(batch.Profiles.Count>0)hub.Commit(next.State);
+            }
+            catch
+            {
+                if(saveMacros)await Task.Run(()=>repository.Save(original));
+                throw;
+            }
+            if(saveMacros)
+            {
+                Library=next.Library;
+                if(!Editor.Dirty)LoadEditor(Library.Macros[^1]);
+            }
+            return true;
+        }
+        catch(ArgumentException) { Error("Проверьте размер библиотеки и профили.","Check the library size and profiles."); }
+        catch(Exception ex)
+        {
+            log.Log("launcher.save",ex);
+            Error("Не удалось сохранить импорт. Проверьте доступ к файлам и свободное место.",
+                "Could not save the import. Check file access and available storage.");
+        }
+        finally { Busy=false; Sync(false); Changed?.Invoke(); }
+        return false;
+    }
+
     async Task<bool> Persist(MacroLibrary library,Action? applied=null)
     {
         if(Busy || closed || loadingFailed)

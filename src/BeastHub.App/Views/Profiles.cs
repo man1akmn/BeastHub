@@ -16,7 +16,7 @@ public partial class MainWindow
         {
             if(HubFiles.Select(this,T) is string path) vm.Guard(()=>vm.Import(path));
         });
-        panel.Children.Add(Split(Text(T("Мои профили","My profiles"),19,"Ink",true),Row(import,Space(10),add)));
+        panel.Children.Add(Split(Text(T("Мои профили","My profiles"),19,"Ink",true),Row(Btn(T("Из других программ","Other apps"),ImportLauncher),Space(8),import,Space(8),add)));
         panel.Children.Add(Space(0,14));
         if (editing!=null)
         {
@@ -44,6 +44,7 @@ public partial class MainWindow
             }
             var name=Text(p.Name,18,active?"Accent":"Ink",true,4);
             var sub=Text($"{p.Settings.Dpi} DPI     /     {p.Settings.PollingRate} {vm.Hz}"+
+                (p.Rgb is int color?$"     /     RGB #{color:X6}":"")+
                 (preferred?T("     /     По умолчанию","     /     Default"):""),13,"Soft");
             var tools=Row(
                 Tool("edit",T("Переименовать","Rename"),()=>EditName(p.Id.ToString())),
@@ -112,7 +113,7 @@ public partial class MainWindow
                 Setting(T("Низкий заряд","Low battery"),T("Порог предупреждения в процентах","Battery warning threshold"),
                     Stepper(s.BatteryThreshold,1,100,x=>Set(s with {BatteryThreshold=x}),"%"),s.Notifications)),
             Group(T("О программе","About"),
-                Setting("Beast Hub   •   0.3.2",T("Независимый проект. Лицензия MIT.","Independent project. MIT license."),
+                Setting("Beast Hub   •   0.4.0",T("Независимый проект. Лицензия MIT.","Independent project. MIT license."),
                     Btn(T("Лицензии","Licenses"),()=>HubDialog.Info(this,
                         "Beast Hub  •  MIT\n.NET / WPF  •  MIT\nCommunityToolkit.Mvvm  •  MIT\nMicrosoft.Extensions.DependencyInjection  •  MIT\nHidSharp  •  Apache 2.0\n\nTHIRD_PARTY_NOTICES.md  /  docs\\licenses","Beast Hub"))),
                 Setting(T("Диагностика","Diagnostics"),T("Версии и события без путей и содержимого профилей","Versions and events, excluding paths and profile data"),

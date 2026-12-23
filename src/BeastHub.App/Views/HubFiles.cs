@@ -7,7 +7,9 @@ internal static class HubFiles
     internal static string? Select(Window owner, Func<string,string,string> t, string extension=".json",string? saveAs=null)
     {
         bool saving=saveAs!=null;
-        var title=saving?t("Сохранить файл","Save file"):extension==".exe"?t("Выбрать приложение","Choose application"):t("Импорт JSON","Import JSON");
+        var extensions=extension.Split('|');
+        bool Matches(string path)=>extensions.Contains(Path.GetExtension(path),StringComparer.OrdinalIgnoreCase);
+        var title=extensions.Length>1?t("Импорт настроек","Import settings"):saving?t("Сохранить файл","Save file"):extension==".exe"?t("Выбрать приложение","Choose application"):t("Импорт JSON","Import JSON");
         var dialog=HubDialog.Create(owner,title,660);
         var folder=new TextBox();
         var name=new TextBox {Text=saveAs??""};
@@ -54,7 +56,7 @@ internal static class HubFiles
                 string path=Path.GetFullPath(location,current);
                 status.Text=t("Загрузка…","Loading…");
                 var items=await Task.Run(()=>Directory.EnumerateFileSystemEntries(path)
-                    .Where(x=>Directory.Exists(x)||Path.GetExtension(x).Equals(extension,StringComparison.OrdinalIgnoreCase))
+                    .Where(x=>Directory.Exists(x)||Matches(x))
                     .Select(x=>new Item(x,Directory.Exists(x)))
                     .OrderByDescending(x=>x.Folder).ThenBy(x=>x.Label,StringComparer.CurrentCultureIgnoreCase).ToArray());
                 if(request!=id)return;
@@ -62,7 +64,7 @@ internal static class HubFiles
                 folder.Text=current;
                 if(!saving)name.Clear();
                 list.ItemsSource=items;
-                status.Text=items.Length==0?t("Папка пуста","Folder is empty"):"*"+extension;
+                status.Text=items.Length==0?t("Папка пуста","Folder is empty"):string.Join("  ",extensions);
             }
             catch(Exception) { if(id==request){folder.Text=current;status.Text=t("Папка недоступна","Folder unavailable");} }
         }
@@ -75,9 +77,9 @@ internal static class HubFiles
                 string path=Path.GetFullPath(name.Text.Trim().Trim('"'),current);
                 if(Directory.Exists(path)){Browse(path);return;}
                 if(saving && !Path.HasExtension(path))path+=extension;
-                if(!Path.GetExtension(path).Equals(extension,StringComparison.OrdinalIgnoreCase) ||
+                if(!Matches(path) ||
                     (!saving && !File.Exists(path)) || !Directory.Exists(Path.GetDirectoryName(path)))
-                {status.Text=t("Проверьте путь и расширение","Check the path and extension")+"  *"+extension;return;}
+                {status.Text=t("Проверьте путь и расширение","Check the path and extension")+"  "+string.Join("  ",extensions);return;}
                 if(saving && File.Exists(path) && !HubDialog.Show(dialog,t("Заменить файл?","Replace file?"),
                     Text(path,14,"Soft"),t("Заменить","Replace"),t("Отмена","Cancel")))return;
                 selected=path;
