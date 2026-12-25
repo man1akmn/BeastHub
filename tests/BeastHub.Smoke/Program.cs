@@ -12,6 +12,12 @@ using System.Windows.Automation;
 
 internal class Program
 {
+    sealed class SimulatedPump:ITestInputPump
+    {
+        public bool Lost {get;set;}
+        public bool Closed {get;private set;}
+        public void Dispose()=>Closed=true;
+    }
     static IEnumerable<T> Elements<T>(DependencyObject root) where T:DependencyObject
     {
         for(int i=0; i<VisualTreeHelper.GetChildrenCount(root); i++)
@@ -38,7 +44,7 @@ internal class Program
         var macrosStore=new MacroStorageService(data,true);
         using var macros=new MacrosViewModel(vm,macrosStore,new MacroBindingService(),player,
             new MacroRecorderService(TimeProvider.System),new MacroTriggerService(),foreground,new LocalDiagnostics(data));
-        var window=new MainWindow(vm,macros) { Left=-20000,Top=-20000,ShowInTaskbar=false,
+        var window=new MainWindow(vm,macros,testHistory:new MouseTestHistory(data,true)) { Left=-20000,Top=-20000,ShowInTaskbar=false,
             WindowStartupLocation=WindowStartupLocation.Manual,ShowActivated=false };
         window.Show();
         var root=(FrameworkElement)window.Content;
@@ -250,6 +256,101 @@ internal class Program
                 Check(macros.Library.Macros.Length==3 && !macros.Playing && macros.Library.Bindings.Length==1,"Import without activation");
                 await macros.Delete();
                 Check(macrosStore.Load().Macros.Length==2,"Delete macro");
+                vm.Navigate(Section.Tests);
+                await Task.Delay(250);
+                var tests=window.Tests;
+                if(tests.Devices.Length>0)
+                {
+                    window.StartMeasurement();
+                    Check(tests.Running,"Register Raw Input worker");
+                    window.EndMeasurement(false);
+                    Check(!tests.Running && tests.History.Length==0,"Release Raw Input worker without saving");
+                }
+                var sim=new SimulatedPump();
+                long clock=0,frequency=System.Diagnostics.Stopwatch.Frequency;
+                tests.Selected=new InputMouse(8,"BEAST X MAX · DEMO");
+                tests.Ticks=()=>clock;
+                tests.CreatePump=(_,s)=>{s.Begin(clock);return sim=new SimulatedPump();};
+                void CaptureTest(string file)
+                {
+                    root.UpdateLayout();
+                    var bitmap=new RenderTargetBitmap(1200,800,96,96,PixelFormats.Pbgra32);
+                    bitmap.Render(root);
+                    var encoder=new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var stream=File.Create(Path.Combine(path,file+".png"));
+                    encoder.Save(stream);
+                }
+                Click("15 с");
+                Click("Начать тест");
+                var watch=tests.Session!;
+                for(int i=0;i<150;i++)
+                {
+                    int events=i is 32 or 33 or 67?726:790+(i*13)%11;
+                    for(int j=0;j<events;j++)watch.Feed(clock+j*frequency/(10*events),new(1,1,0,0));
+                    clock+=frequency/10;
+                    if(i==111){window.MeasureTick();CaptureTest("PollingLive");}
+                }
+                window.MeasureTick();
+                Check(sim.Closed && !tests.Running && tests.History.Single().Polling?.SamplesHz.Length==150,"Timed polling completion");
+                CaptureTest("Polling");
+                Click("Точность DPI");
+                tests.Distance="2,54";tests.Nominal="800";
+                Click("Начать тест");
+                tests.Session!.Feed(clock+1,new(816,0,0,0));clock+=frequency;
+                void TestKey(System.Windows.Input.Key key)
+                {
+                    window.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                        PresentationSource.FromVisual(window)!,Environment.TickCount,key)
+                        {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent});
+                }
+                TestKey(System.Windows.Input.Key.Enter);
+                CaptureTest("DpiAccuracy");
+                Check(!tests.Running,"Enter finishes a manual test");
+                Check(tests.History[0].Dpi is {} measured && Math.Abs(measured.DeviationPercent-2)<1e-8,
+                    $"DPI accuracy and comma input ({tests.History[0].Dpi?.DeviationPercent})");
+                Click("Двойной клик");
+                Click("Начать тест");
+                tests.Session!.Feed(clock,new(0,0,1,0));
+                tests.Session.Feed(clock+1,new(0,0,2,0));
+                tests.Session.Feed(clock+frequency/25,new(0,0,1,0));
+                clock+=frequency/20;
+                window.MeasureTick();
+                CaptureTest("DoubleClick");
+                window.EndMeasurement(true);
+                Check(tests.History[0].Buttons!.Fast[0]==1,"Rapid click detection");
+                Click("Кнопки и колесо");
+                Click("Начать тест");
+                tests.Session!.Feed(clock,new(0,0,0x401|0x40,-120));clock+=frequency/10;
+                window.MeasureTick();
+                Check(tests.Frame!.Pressed==9 && tests.Frame.LastWheel==-1,"Live buttons and wheel direction");
+                CaptureTest("ButtonsLive");
+                window.EndMeasurement(true);
+                Click("Начать тест");
+                tests.Session!.Feed(clock,new(0,0,0x400,120));clock+=frequency;
+                window.EndMeasurement(true);
+                Click("История");
+                Check(tests.History.Length==5,"Persist mouse history");
+                Click("Сравнить");
+                CaptureDialog("TestCompare");
+                Click("Сопоставить");
+                Click("Отмена");
+                CaptureTest("TestHistory");
+                tests.Export(Path.Combine(data,"mouse-tests.csv"));
+                tests.Export(Path.Combine(data,"mouse-tests.json"));
+                Check(File.ReadAllLines(Path.Combine(data,"mouse-tests.csv")).Length==6,"Export mouse tests");
+                Click("Частота опроса");
+                Click("Начать тест");
+                TestKey(System.Windows.Input.Key.Escape);
+                Check(!tests.Running && sim.Closed && tests.History.Length==5,"Esc cancels without saving");
+                Click("Начать тест");
+                sim.Lost=true;
+                window.MeasureTick();
+                Check(!tests.Running && sim.Closed && tests.History.Length==5,"Cancel on device loss");
+                tests.Delete(tests.History[0].Id);
+                Check(tests.History.Length==4,"Remove one test");
+                tests.Delete(null);
+                Check(tests.History.Length==0,"Clear mouse history");
                 foreach(var (width,height,language) in new[] { (1200,800,"ru"), (960,640,"ru"), (1200,800,"en") })
                 {
                     window.Width=width; window.Height=height;

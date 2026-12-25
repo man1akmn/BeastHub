@@ -199,6 +199,32 @@ public sealed class MacroTriggerTests
         Assert.False(service.SetMouse(Window, Link.Wireless));
     }
 
+    [Fact]
+    public void ReaderUsesRelativeRawFieldsAndFiltersWrongDeviceAndPlayback()
+    {
+        var api=new FakeApi();
+        var session=new MouseTestSession(new(MouseTestKind.Dpi),"Device",System.Diagnostics.Stopwatch.Frequency);
+        using var reader=new TestMouseReader(api,Mouse,session);
+        Assert.Equal(12,(int)Marshal.OffsetOf<RawMouseReport.MouseData>("X"));
+        Assert.Equal(16,(int)Marshal.OffsetOf<RawMouseReport.MouseData>("Y"));
+        Assert.Equal(6,(int)Marshal.OffsetOf<RawMouseReport.MouseData>("Wheel"));
+        reader.Start(Window);
+        api.Report.Mouse=new(){X=3,Y=4};
+        reader.Process(WmInput,0,1);
+        api.Report.Header.Device=Mouse+1;
+        reader.Process(WmInput,0,1);
+        api.Report.Header.Device=Mouse;
+        api.Report.Mouse.Extra=WindowsMacroInput.Mark;
+        reader.Process(WmInput,0,1);
+        api.Report.Mouse.Extra=0;
+        reader.Process(WmDeviceChange,2,Mouse);
+        reader.Process(WmInput,0,1);
+        Assert.True(reader.Lost);
+        Assert.Equal(5,session.Read(System.Diagnostics.Stopwatch.GetTimestamp()).Data.Dpi!.Counts);
+        reader.Dispose();
+        Assert.Equal((nint.Zero,1u),api.Registrations[^1]);
+    }
+
     private sealed class FakeApi : IMacroTriggerNative
     {
         public RawMouseReport Report = new()

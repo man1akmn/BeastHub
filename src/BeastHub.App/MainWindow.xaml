@@ -12,7 +12,7 @@
                     <TextBlock FontWeight="Black" FontSize="20" VerticalAlignment="Center" Margin="11,0,0,0" FontStyle="Italic">BEAST <Run Foreground="{StaticResource Accent}">HUB</Run></TextBlock>
                 </StackPanel>
                 <StackPanel x:Name="Foot" DockPanel.Dock="Bottom" Margin="0,0,0,18"/>
-                <StackPanel x:Name="Navigation"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Navigation"/></ScrollViewer>
             </DockPanel>
         </Border>
         <Grid Grid.Column="1">

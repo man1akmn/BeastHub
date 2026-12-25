@@ -90,6 +90,14 @@ public sealed class MacrosViewModel : ObservableObject, IDisposable
         ConnectionLost?.Invoke();
     }
 
+    bool measuring;
+    internal void MeasureMouse(bool enabled)
+    {
+        measuring=enabled;
+        if(enabled)Stop();
+        Sync(false);
+    }
+
     void Sync(bool full)
     {
         if(closed || handle==0) return;
@@ -113,7 +121,7 @@ public sealed class MacrosViewModel : ObservableObject, IDisposable
         if(configured || Playing || hub.Page==Section.Macros || Recorder.IsRecording)
             ShortcutOk=triggers.SetHotkey(handle,Library.StopShortcut);
         else { triggers.ClearHotkey(); ShortcutOk=false; }
-        bool enable=ShortcutOk && (configured && hub.Device.Readable.HasFlag(Features.Buttons) || Testing && !hub.Demo)
+        bool enable=!measuring && ShortcutOk && (configured && hub.Device.Readable.HasFlag(Features.Buttons) || Testing && !hub.Demo)
             && !detached && hub.Connected && !hub.Writing;
         MouseOk=triggers.SetMouse(handle,enable?hub.Device.Connection:Link.Disconnected) && enable;
         if(previous.MouseOk && !MouseOk && Playing) Stop();
@@ -126,7 +134,7 @@ public sealed class MacrosViewModel : ObservableObject, IDisposable
 
     void PhysicalButton(int button,bool down)
     {
-        if(!MouseOk || Testing || Recorder.IsRecording || Busy && down || closed) return;
+        if(measuring || !MouseOk || Testing || Recorder.IsRecording || Busy && down || closed) return;
         var macro=Bound(active,button);
         if(down && !Playing && (macro==null || !StandardButton(button) || foreground.GetForegroundExecutable()==null)) return;
         switch(gate.Button(button,down,macro,Playing))

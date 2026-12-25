@@ -84,6 +84,7 @@ internal static class UI
             "Macros" => "M3 5 H12 M3 12 H8 M3 19 H12 M13 9 L21 14 13 19 Z",
             "undo" => "M9 5 L3 11 9 17 M4 11 H15 Q21 11 21 18",
             "redo" => "M15 5 L21 11 15 17 M20 11 H9 Q3 11 3 18",
+            "Tests" => "M2 5 Q2 3 4 3 H20 Q22 3 22 5 V17 Q22 19 20 19 H4 Q2 19 2 17 Z M5 12 H8 L10 7 14 15 16 10 H19 M9 22 H15",
             "Migration" => "M3 7 H21 M16 2 L21 7 16 12 M21 17 H3 M8 12 L3 17 8 22",
             "import" => "M12 2 V15 M6 9 L12 15 18 9 M3 14 V21 H21 V14",
             "grip" => "M8 5 H9 M8 12 H9 M8 19 H9 M15 5 H16 M15 12 H16 M15 19 H16",

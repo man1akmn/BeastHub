@@ -1,4 +1,10 @@
-# Beast Hub 0.5.0 · preview
+# Beast Hub 0.6.0 · preview
+
+**Mouse tests** measures motion report rates, effective DPI, rapid click repeats, five button states and wheel direction. Select an input device, run a test and compare saved results under History. Export local measurements to JSON or CSV. [Measurement notes](docs/MOUSE_TESTS.md).
+
+![Live rate plot with simulated data](assets/MousePolling.png)
+
+## Migration Center
 
 Open **Migration Center** to pick a detected database, file or folder. The wizard checks each profile against the connected Beast X Max. Preview changes, exclude categories, choose alternatives for unsupported DPI or rates and save locally. Software macros and device writes require separate consent.
 

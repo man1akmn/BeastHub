@@ -22,10 +22,11 @@ public partial class MainWindow : Window
     string T(string ru,string en) => vm.T(ru,en);
     string StatusColor => vm.Connected || OtherMouse ? "Accent" : "Warning";
 
-    public MainWindow(HubViewModel hub, MacrosViewModel macros, bool deferView=false)
+    public MainWindow(HubViewModel hub, MacrosViewModel macros, bool deferView=false,MouseTestHistory? testHistory=null)
     {
         vm=hub;
         this.macros=macros;
+        SetupTests(testHistory??new MouseTestHistory(demo:hub.Demo));
         events=new EventWindow(()=>nextRead=Environment.TickCount64+800,macros);
         macros.Changed+=()=>
         {
@@ -48,6 +49,7 @@ public partial class MainWindow : Window
             if (IsVisible) Render(true);
             else
             {
+                CancelMeasurement();
                 Body.Content=null;
                 save=apply=capture=revert=null;
                 editorHint=null;
@@ -61,6 +63,7 @@ public partial class MainWindow : Window
         };
         Closing += (_,e) =>
         {
+            CancelMeasurement();
             macros.Stop();
             if (macros.Busy) { e.Cancel=true; exiting=false; vm.Message(T("Дождитесь сохранения","Please wait for saving")); return; }
             if (!exiting && vm.State.MinimizeToTray) { e.Cancel=true; Hide(); return; }
@@ -128,10 +131,10 @@ public partial class MainWindow : Window
 
     async void Tick(object? sender,EventArgs args)
     {
-        if (dpiReorder?.Tracking==true || vm.Busy || !IsEnabled || menu.Visible || confirming || macros.Busy) return;
+        if (tests?.Running==true || dpiReorder?.Tracking==true || vm.Busy || !IsEnabled || menu.Visible || confirming || macros.Busy) return;
         if (!vm.Demo && (Environment.TickCount64 >= nextRead ||
             macros.Playing && Environment.TickCount64-lastRead>=8000)) await RefreshDevice();
-        if (vm.Page!=Section.Migration && !macros.Recorder.IsRecording && !macros.Testing) await vm.ForegroundTick();
+        if (vm.Page is not (Section.Migration or Section.Tests) && !macros.Recorder.IsRecording && !macros.Testing) await vm.ForegroundTick();
     }
 
     async Task RefreshDevice()
@@ -227,8 +230,8 @@ public partial class MainWindow : Window
         else tab.Command=vm.NavigateCommand;
         tab.CommandParameter=section;
         tab.Background=B(on?"Selection":"Clear");
-        tab.Height=47;
-        tab.Margin=new Thickness(0,0,0,5);
+        tab.Height=42;
+        tab.Margin=new Thickness(0,0,0,3);
         tab.HorizontalContentAlignment=HorizontalAlignment.Left;
         System.Windows.Automation.AutomationProperties.SetName(tab,label);
         return tab;
@@ -242,6 +245,12 @@ public partial class MainWindow : Window
         tray.Text=(vm.Demo?"DEMO MODE • ":"")+"Beast Hub • "+DisplayStatus+(vm.Device.Battery is int b ? $" • {b}%" : "");
         if (!IsVisible) return;
         var changed = rendered != vm.Page;
+        if(vm.Page!=Section.Tests && tests?.Running==true)CancelMeasurement();
+        if(changed && vm.Page==Section.Tests)
+        {
+            Tests.Load();
+            vm.Guard(Tests.RefreshDevices);
+        }
         if(changed)Dismiss(null,null);
         rendered = vm.Page;
         if (full)
@@ -252,7 +261,7 @@ public partial class MainWindow : Window
         Foot.Children.Clear();
         Foot.Children.Add(Tab(Section.Settings));
         Foot.Children.Add(new Border { Background=B("Line"),Height=1,Margin=new Thickness(10,11,10,19) });
-        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.5.0",12,"Muted"));
+        var status=Stack(Row(Dot(StatusColor),Space(9),Text(DisplayStatus,13,"Soft",true)),Space(0,8),Text("Beast Hub   v0.6.0",12,"Muted"));
         status.Margin=new Thickness(13,0,0,6);
         Foot.Children.Add(status);
         HeaderActions.Children.Clear();
@@ -293,6 +302,7 @@ public partial class MainWindow : Window
                     Section.Buttons => Assignments(),
                     Section.Profiles => ProfilesPage(),
                     Section.Migration => MigrationPage(),
+                    Section.Tests => TestsPage(),
                     _ => SettingsPage()
                 } };
             Body.Content=scroll;

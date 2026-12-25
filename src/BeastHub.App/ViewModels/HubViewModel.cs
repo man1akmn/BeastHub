@@ -3,7 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BeastHub.App;
 
-public enum Section { Overview, Sensitivity, Performance, Buttons, Macros, Profiles, Settings, Migration }
+public enum Section { Overview, Sensitivity, Performance, Buttons, Macros, Profiles, Settings, Migration, Tests }
 
 public sealed partial class HubViewModel : ObservableObject, IDisposable
 {
@@ -30,8 +30,8 @@ public sealed partial class HubViewModel : ObservableObject, IDisposable
     string? lastForeground;
     public string T(string ru, string en) => State.Language == "ru" ? ru : en;
     public string Label(Section section) => T(
-        new[] { "Обзор", "Чувствительность", "Производительность", "Кнопки", "Макросы", "Профили", "Настройки", "Перенос настроек" }[(int)section],
-        section==Section.Migration?"Migration Center":section.ToString());
+        new[] { "Обзор", "Чувствительность", "Производительность", "Кнопки", "Макросы", "Профили", "Настройки", "Перенос настроек", "Тесты мыши" }[(int)section],
+        section==Section.Migration?"Migration Center":section==Section.Tests?"Mouse tests":section.ToString());
     public string Heading => Label(Page);
     public string Unknown => T("Недоступно", "Unavailable");
     public string Hz => T("Гц","Hz");

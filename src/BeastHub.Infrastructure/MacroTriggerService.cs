@@ -182,11 +182,15 @@ internal struct RawMouseReport
         internal nint Device, WParam;
     }
 
-    // Account for alignment of RAWMOUSE's ulButtons union. No cursor data is retained.
+    // RAWMOUSE layout including its aligned ulButtons union.
     [StructLayout(LayoutKind.Explicit, Size = 24)]
     internal struct MouseData
     {
+        [FieldOffset(0)] internal ushort Flags;
         [FieldOffset(4)] internal ushort ButtonFlags;
+        [FieldOffset(6)] internal short Wheel;
+        [FieldOffset(12)] internal int X;
+        [FieldOffset(16)] internal int Y;
         [FieldOffset(20)] internal uint Extra;
     }
 }
